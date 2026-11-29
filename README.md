@@ -12,6 +12,10 @@
   <img alt="License" src="https://img.shields.io/badge/License-All%20Rights%20Reserved-000000?style=flat-square" />
 </p>
 
+<p align="center">
+  <img src="docs/Preview.jpg" alt="Short Blocker Preview" width="720" />
+</p>
+
 ---
 
 ## Download & Installation
