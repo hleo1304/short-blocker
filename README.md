@@ -1,3 +1,5 @@
+![Téléchargements APK](https://img.shields.io/github/downloads/hleo1304/short-blocker/latest/short-blocker.apk?label=T%C3%A9l%C3%A9chargements%20APK&color=blue)
+
 # Short Blocker
 
 <p align="center">
