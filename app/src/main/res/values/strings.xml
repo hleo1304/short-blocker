@@ -2,14 +2,22 @@
 <resources>
     <string name="app_name">Short Blocker</string>
     <string name="accessibility_service_label">Short Blocker</string>
-    <string name="accessibility_service_description">Détecte uniquement l\'ouverture des Reels Instagram et des Shorts YouTube afin de revenir automatiquement à l\'écran d\'accueil de l\'application.</string>
+    <string name="accessibility_service_description">Bloque les Reels Instagram, les Shorts YouTube et les jeux sélectionnés. Écoute uniquement les applications activées.</string>
     <string name="service_status_label">Service d\'accessibilité</string>
     <string name="status_active">Actif</string>
     <string name="status_inactive">Inactif</string>
     <string name="action_activate">Activer</string>
     <string name="action_settings">Paramètres</string>
+    <string name="section_short_videos">VIDÉOS COURTES</string>
+    <string name="section_games">JEUX</string>
     <string name="label_insta_reels">Insta Reels</string>
     <string name="label_youtube_shorts">YouTube Shorts</string>
+    <string name="label_brawl_stars">Brawl Stars</string>
+    <string name="label_clash_of_clans">Clash of Clans</string>
+    <string name="label_clash_royale">Clash Royale</string>
     <string name="cd_instagram_logo">Logo Instagram</string>
     <string name="cd_youtube_logo">Logo YouTube</string>
+    <string name="cd_brawl_stars_logo">Logo Brawl Stars</string>
+    <string name="cd_clash_of_clans_logo">Logo Clash of Clans</string>
+    <string name="cd_clash_royale_logo">Logo Clash Royale</string>
 </resources>

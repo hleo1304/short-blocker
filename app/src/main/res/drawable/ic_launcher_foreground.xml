@@ -4,15 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Upper-right segment of the play symbol (pure stroke, transparent canvas for One UI Glass / monochrome) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,30A24,24 0,1 0,54 78A24,24 0,1 0,54 30Z"
-        android:strokeWidth="5"
-        android:strokeColor="#000000" />
+        android:pathData="M42,40.8L42,38Q42,35.5 44.1,36.85L68.9,52.65Q71.2,54 68.9,55.35L61.4,60.1"
+        android:strokeWidth="2.8"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Lower-left segment of the play symbol -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M37,37L71,71"
-        android:strokeWidth="5"
+        android:pathData="M42,51.2L42,70Q42,72.5 44.1,71.15L55,64.2"
+        android:strokeWidth="2.8"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Clean diagonal strike-through -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.5,39.5L68.5,72.5"
+        android:strokeWidth="2.8"
         android:strokeColor="#000000"
         android:strokeLineCap="round" />
 </vector>

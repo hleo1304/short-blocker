@@ -5,6 +5,6 @@
     android:accessibilityFlags="flagReportViewIds"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_service_description"
-    android:notificationTimeout="120"
-    android:packageNames="com.instagram.android,com.google.android.youtube"
+    android:notificationTimeout="35"
+    android:packageNames="com.instagram.android,com.google.android.youtube,com.supercell.brawlstars,com.supercell.clashofclans,com.supercell.clashroyale"
     android:settingsActivity="com.shortblocker.app.MainActivity" />
