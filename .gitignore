@@ -1,19 +1,28 @@
-# Gradle & Android Studio
+# Gradle & Android Studio / IDE
 .gradle/
 build/
 **/build/
 local.properties
 .idea/
+.vscode/
 *.iml
 .cxx/
 captures/
 .externalNativeBuild/
+*.hprof
+*.log
 
-# Keystores & APKs (ne pas pousser les clés de signature)
+# Keystores, secrets & build outputs
 *.jks
 *.keystore
+*.p12
+*.pem
+keystore.properties
+.env
+.env.*
 *.apk
 *.aab
+version.json
 
 # OS
 .DS_Store
