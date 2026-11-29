@@ -31,8 +31,19 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Resolve app version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+        run: ./gradlew testDebugUnitTest -PappVersionCode=${{ env.VERSION_CODE }} -PappVersionName=${{ env.VERSION_NAME }}
 
       - name: Build APK (signed Release if secrets are set, otherwise Debug)
         env:
@@ -41,7 +52,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          VERSION_ARGS="-PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}"
+          VERSION_ARGS="-PappVersionCode=${{ env.VERSION_CODE }} -PappVersionName=${{ env.VERSION_NAME }}"
           if [ -n "$KEYSTORE_BASE64" ]; then
             ./gradlew assembleRelease $VERSION_ARGS
             echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
@@ -62,7 +73,7 @@ jobs:
             ./gradlew assembleDebug $VERSION_ARGS
             cp app/build/outputs/apk/debug/app-debug.apk short-blocker.apk
           fi
-          printf '{"versionCode": %s, "versionName": "1.0.%s"}\n' "${{ github.run_number }}" "${{ github.run_number }}" > version.json
+          printf '{"versionCode": %s, "versionName": "%s"}\n' "${{ env.VERSION_CODE }}" "${{ env.VERSION_NAME }}" > version.json
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

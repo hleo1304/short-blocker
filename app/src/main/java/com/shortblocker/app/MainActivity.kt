@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -134,6 +135,7 @@ private fun ShortBlockerScreen() {
     }
     var showRestrictedHelp by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var routineDialogTarget by remember { mutableStateOf<BlockTarget?>(null) }
 
     var blockInstagramReels by remember {
@@ -322,10 +324,7 @@ private fun ShortBlockerScreen() {
                 UpdateFooter(
                     updateStatus = updateStatus,
                     currentVersionName = BuildConfig.VERSION_NAME,
-                    onDownloadUpdate = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.LATEST_APK_URL))
-                        runCatching { context.startActivity(intent) }
-                    }
+                    onDownloadUpdate = { showUpdateDialog = true }
                 )
             }
 
@@ -364,6 +363,24 @@ private fun ShortBlockerScreen() {
                 )
             }
         }
+    }
+
+    if (showUpdateDialog) {
+        UpdateReminderDialog(
+            onOpenSecuritySettings = {
+                val securityIntent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+                val opened = runCatching { context.startActivity(securityIntent) }.isSuccess
+                if (!opened) {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }
+            },
+            onDownload = {
+                showUpdateDialog = false
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.LATEST_APK_URL))
+                runCatching { context.startActivity(intent) }
+            },
+            onDismiss = { showUpdateDialog = false }
+        )
     }
 
     if (showResetDialog) {
@@ -1279,6 +1296,66 @@ private fun targetDisplayRows(): List<Triple<BlockTarget, Int, Int>> = listOf(
     Triple(BlockTarget.CLASH_OF_CLANS, R.drawable.ic_clashofclans_mono, R.string.label_clash_of_clans),
     Triple(BlockTarget.CLASH_ROYALE, R.drawable.ic_clashroyale_mono, R.string.label_clash_royale)
 )
+
+@Composable
+private fun UpdateReminderDialog(
+    onOpenSecuritySettings: () -> Unit,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PureWhite,
+        titleContentColor = PureBlack,
+        textContentColor = PureBlack,
+        shape = RoundedCornerShape(14.dp),
+        title = {
+            Text(
+                text = stringResource(R.string.update_dialog_title),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.update_dialog_message),
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onDownload,
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PureBlack,
+                    contentColor = PureWhite
+                ),
+                elevation = null
+            ) {
+                Text(
+                    text = stringResource(R.string.update_dialog_download),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onOpenSecuritySettings,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = PureBlack
+                )
+            ) {
+                Text(
+                    text = stringResource(R.string.update_dialog_security_settings),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    )
+}
 
 @Composable
 private fun ResetStatsConfirmDialog(
