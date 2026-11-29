@@ -34,35 +34,33 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Build signed Release APK (when keystore secrets are configured)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Build APK (signed Release if secrets are set, otherwise Debug)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease
-          echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
-          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 \
-            app/build/outputs/apk/release/app-release-unsigned.apk \
-            app-release-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks release.jks \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --ks-key-alias "$KEY_ALIAS" \
-            --key-pass env:KEY_PASSWORD \
-            --out short-blocker.apk \
-            app-release-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify short-blocker.apk
-          rm -f release.jks app-release-aligned.apk
-
-      - name: Build Debug APK (fallback when keystore secrets are not set)
-        if: ${{ secrets.KEYSTORE_BASE64 == '' }}
-        run: |
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk short-blocker.apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            ./gradlew assembleRelease
+            echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
+            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 \
+              app/build/outputs/apk/release/app-release-unsigned.apk \
+              app-release-aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.jks \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:KEY_PASSWORD \
+              --out short-blocker.apk \
+              app-release-aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" verify short-blocker.apk
+            rm -f release.jks app-release-aligned.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk short-blocker.apk
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
