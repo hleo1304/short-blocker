@@ -30,9 +30,9 @@
     <string name="cd_clash_royale_logo">Logo Clash Royale</string>
     <string name="tab_blocker">Bloqueur</string>
     <string name="tab_stats">Stats</string>
+    <string name="tab_focus">Focus</string>
     <string name="stats_blocked_today_label">BLOQUÉS AUJOURD\'HUI</string>
-    <string name="stats_time_saved_label">TEMPS ÉCONOMISÉ</string>
-    <string name="stats_total_format">Total : %1$s</string>
+    <string name="stats_blocked_all_time_label">TOTAL BLOQUÉ</string>
     <string name="stats_section_7_days">REELS &amp; SHORTS · 7 JOURS</string>
     <string name="stats_peak_hour_label">Heure de pic</string>
     <string name="stats_last_block_label">Dernier blocage</string>
@@ -43,4 +43,23 @@
     <string name="stats_reset_dialog_message">Tous les compteurs et l\'historique local seront remis à zéro.</string>
     <string name="stats_reset_confirm">Réinitialiser</string>
     <string name="stats_reset_cancel">Annuler</string>
+    <string name="focus_section_pomodoro">POMODORO</string>
+    <string name="focus_pomodoro_start">Démarrer</string>
+    <string name="focus_pomodoro_stop">Arrêter</string>
+    <string name="focus_pomodoro_hint">Verrouille toutes les cibles sans notification.</string>
+    <string name="focus_pomodoro_active_subtitle">Toutes les cibles sont verrouillées</string>
+    <string name="focus_active_banner_format">Mode Focus actif · fin dans %1$s</string>
+    <string name="focus_duration_25">25 min</string>
+    <string name="focus_duration_60">60 min</string>
+    <string name="focus_duration_90">90 min</string>
+    <string name="focus_section_routines">ROUTINES PAR APPLICATION</string>
+    <string name="focus_no_routines">Aucun créneau</string>
+    <string name="focus_add_routine_cd">Ajouter un créneau</string>
+    <string name="focus_remove_routine_cd">Supprimer le créneau</string>
+    <string name="focus_picker_start_title">Heure de début</string>
+    <string name="focus_picker_end_title">Heure de fin</string>
+    <string name="focus_picker_next">Suivant</string>
+    <string name="focus_picker_add">Ajouter</string>
+    <string name="focus_picker_cancel">Annuler</string>
+    <string name="focus_picker_same_time_error">L\'heure de fin doit être différente du début.</string>
 </resources>

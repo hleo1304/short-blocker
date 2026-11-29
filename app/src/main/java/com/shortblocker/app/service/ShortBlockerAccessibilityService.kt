@@ -5,12 +5,20 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import com.shortblocker.app.data.ActiveBlockDecision
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerPreferences
 import com.shortblocker.app.data.BlockerStatsPreferences
+import com.shortblocker.app.data.FocusScheduleEngine
+import com.shortblocker.app.data.FocusSchedulePreferences
+import com.shortblocker.app.data.TimeSlot
+import java.time.LocalTime
 
 /**
  * Ultra-low-overhead [AccessibilityService]:
@@ -24,6 +32,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
     private lateinit var preferences: BlockerPreferences
     private lateinit var statsPreferences: BlockerStatsPreferences
+    private lateinit var focusPreferences: FocusSchedulePreferences
 
     @Volatile
     private var blockInstagramReels = BlockerPreferences.DEFAULT_ENABLED
@@ -39,6 +48,16 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
     @Volatile
     private var blockClashRoyale = BlockerPreferences.DEFAULT_ENABLED
+
+    @Volatile
+    private var focusEndEpochMs = 0L
+
+    @Volatile
+    private var routinesByTarget: Map<BlockTarget, List<TimeSlot>> = emptyMap()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeToast: Toast? = null
+    private var cancelToastRunnable: Runnable? = null
 
     private var lastShortRedirectElapsedMs = 0L
     private var lastGameRedirectElapsedMs = 0L
@@ -57,23 +76,30 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         preferences = BlockerPreferences(this)
         statsPreferences = BlockerStatsPreferences(this)
+        focusPreferences = FocusSchedulePreferences(this)
         preferences.registerListener(preferenceListener)
+        focusPreferences.registerListener(preferenceListener)
         syncPreferencesAndServiceFilter()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         unregisterPrefListener()
+        clearPendingToast()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         unregisterPrefListener()
+        clearPendingToast()
         super.onDestroy()
     }
 
     private fun unregisterPrefListener() {
         if (::preferences.isInitialized) {
             preferences.unregisterListener(preferenceListener)
+        }
+        if (::focusPreferences.isInitialized) {
+            focusPreferences.unregisterListener(preferenceListener)
         }
     }
 
@@ -100,20 +126,36 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         blockClashOfClans = coc
         blockClashRoyale = royale
 
+        val loadedRoutines = if (::focusPreferences.isInitialized) {
+            focusEndEpochMs = focusPreferences.getFocusEndEpochMs()
+            focusPreferences.getAllRoutines()
+        } else {
+            focusEndEpochMs = 0L
+            emptyMap()
+        }
+        routinesByTarget = loadedRoutines
+
+        val pomodoroActive = focusEndEpochMs > System.currentTimeMillis()
+        val listenInsta = pomodoroActive || insta || loadedRoutines[BlockTarget.INSTAGRAM_REELS].orEmpty().isNotEmpty()
+        val listenYoutube = pomodoroActive || youtube || loadedRoutines[BlockTarget.YOUTUBE_SHORTS].orEmpty().isNotEmpty()
+        val listenBrawl = pomodoroActive || brawl || loadedRoutines[BlockTarget.BRAWL_STARS].orEmpty().isNotEmpty()
+        val listenCoc = pomodoroActive || coc || loadedRoutines[BlockTarget.CLASH_OF_CLANS].orEmpty().isNotEmpty()
+        val listenRoyale = pomodoroActive || royale || loadedRoutines[BlockTarget.CLASH_ROYALE].orEmpty().isNotEmpty()
+
         val info = serviceInfo ?: return
         val desiredPackages = BlockerSelectors.buildActivePackageNames(
-            instagramReels = insta,
-            youtubeShorts = youtube,
-            brawlStars = brawl,
-            clashOfClans = coc,
-            clashRoyale = royale
+            instagramReels = listenInsta,
+            youtubeShorts = listenYoutube,
+            brawlStars = listenBrawl,
+            clashOfClans = listenCoc,
+            clashRoyale = listenRoyale
         )
         val desiredEventTypes = BlockerSelectors.buildActiveEventTypes(
-            instagramReels = insta,
-            youtubeShorts = youtube,
-            anyGameEnabled = brawl || coc || royale
+            instagramReels = listenInsta,
+            youtubeShorts = listenYoutube,
+            anyGameEnabled = listenBrawl || listenCoc || listenRoyale
         )
-        val desiredFlags = if (insta || youtube) {
+        val desiredFlags = if (listenInsta || listenYoutube) {
             AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         } else {
             0
@@ -147,14 +189,17 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         // 1. Game blockers: act strictly on TYPE_WINDOW_STATE_CHANGED, never touch rootInActiveWindow.
         if (isTrackedGamePackage(packageName)) {
             if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-            if (!isGameBlockingEnabled(packageName)) return
             if (isTransientWidgetClass(event.className)) return
+            val gameTarget = gameTargetForPackage(packageName) ?: return
+            val decision = evaluateTargetBlock(gameTarget)
+            if (!decision.isBlocked) return
 
             val now = SystemClock.elapsedRealtime()
             if (BlockerSelectors.isInCooldown(now, lastGameRedirectElapsedMs)) return
             lastGameRedirectElapsedMs = now
             performGlobalAction(GLOBAL_ACTION_HOME)
-            gameTargetForPackage(packageName)?.let { recordBlockSafely(it) }
+            recordBlockSafely(gameTarget)
+            showBriefBlockToast(gameTarget, decision)
             return
         }
 
@@ -163,8 +208,9 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         val isYoutube = packageName == BlockerSelectors.PACKAGE_YOUTUBE
         if (!isInstagram && !isYoutube) return
 
-        if (isInstagram && !blockInstagramReels) return
-        if (isYoutube && !blockYoutubeShorts) return
+        val shortTarget = if (isInstagram) BlockTarget.INSTAGRAM_REELS else BlockTarget.YOUTUBE_SHORTS
+        val decision = evaluateTargetBlock(shortTarget)
+        if (!decision.isBlocked) return
 
         val className = event.className
         if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
@@ -187,9 +233,9 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             if (root.packageName?.toString() != packageName) return
 
             if (isInstagram) {
-                handleInstagram(root, now)
+                handleInstagram(root, now, decision)
             } else {
-                handleYoutube(root, now)
+                handleYoutube(root, now, decision)
             }
         } finally {
             root.safeRecycle()
@@ -201,11 +247,61 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             packageName == BlockerSelectors.PACKAGE_CLASH_OF_CLANS ||
             packageName == BlockerSelectors.PACKAGE_CLASH_ROYALE
 
-    private fun isGameBlockingEnabled(packageName: String): Boolean = when (packageName) {
-        BlockerSelectors.PACKAGE_BRAWL_STARS -> blockBrawlStars
-        BlockerSelectors.PACKAGE_CLASH_OF_CLANS -> blockClashOfClans
-        BlockerSelectors.PACKAGE_CLASH_ROYALE -> blockClashRoyale
-        else -> false
+    private fun isManualEnabled(target: BlockTarget): Boolean = when (target) {
+        BlockTarget.INSTAGRAM_REELS -> blockInstagramReels
+        BlockTarget.YOUTUBE_SHORTS -> blockYoutubeShorts
+        BlockTarget.BRAWL_STARS -> blockBrawlStars
+        BlockTarget.CLASH_OF_CLANS -> blockClashOfClans
+        BlockTarget.CLASH_ROYALE -> blockClashRoyale
+    }
+
+    private fun evaluateTargetBlock(target: BlockTarget): ActiveBlockDecision {
+        val nowEpochMs = System.currentTimeMillis()
+        val endEpochMs = focusEndEpochMs
+        if (endEpochMs > 0L && nowEpochMs >= endEpochMs) {
+            focusEndEpochMs = 0L
+            if (::focusPreferences.isInitialized) {
+                focusPreferences.stopPomodoro()
+            }
+            syncPreferencesAndServiceFilter()
+        }
+        return FocusScheduleEngine.evaluateBlock(
+            isManualEnabled = isManualEnabled(target),
+            focusEndEpochMs = focusEndEpochMs,
+            routines = routinesByTarget[target].orEmpty(),
+            nowEpochMs = nowEpochMs,
+            nowTime = LocalTime.now()
+        )
+    }
+
+    private fun showBriefBlockToast(target: BlockTarget, decision: ActiveBlockDecision) {
+        val message = FocusScheduleEngine.formatBlockToastMessage(target.displayName, decision)
+        mainHandler.post {
+            cancelToastRunnable?.let { mainHandler.removeCallbacks(it) }
+            activeToast?.cancel()
+
+            val toast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT)
+            activeToast = toast
+            toast.show()
+
+            val cancelRunnable = Runnable {
+                if (activeToast === toast) {
+                    toast.cancel()
+                    activeToast = null
+                }
+            }
+            cancelToastRunnable = cancelRunnable
+            mainHandler.postDelayed(cancelRunnable, BRIEF_TOAST_DURATION_MS)
+        }
+    }
+
+    private fun clearPendingToast() {
+        mainHandler.post {
+            cancelToastRunnable?.let { mainHandler.removeCallbacks(it) }
+            cancelToastRunnable = null
+            activeToast?.cancel()
+            activeToast = null
+        }
     }
 
     private fun gameTargetForPackage(packageName: String): BlockTarget? = when (packageName) {
@@ -238,7 +334,11 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         return contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT
     }
 
-    private fun handleInstagram(root: AccessibilityNodeInfo, now: Long) {
+    private fun handleInstagram(
+        root: AccessibilityNodeInfo,
+        now: Long,
+        decision: ActiveBlockDecision
+    ) {
         val isReelsTabSelected = isNodeSelectedAndVisible(root, BlockerSelectors.INSTAGRAM_REELS_TAB_ID)
         val isReelsActive = isReelsTabSelected ||
             hasAnyVisibleNodeWithId(root, BlockerSelectors.INSTAGRAM_REELS_VIEW_IDS)
@@ -261,6 +361,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
             recordBlockSafely(BlockTarget.INSTAGRAM_REELS)
+            showBriefBlockToast(BlockTarget.INSTAGRAM_REELS, decision)
             return
         }
 
@@ -274,6 +375,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
             recordBlockSafely(BlockTarget.INSTAGRAM_REELS)
+            showBriefBlockToast(BlockTarget.INSTAGRAM_REELS, decision)
             return
         }
 
@@ -282,6 +384,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             consecutiveInstagramBackAttempts = 1
             performGlobalAction(GLOBAL_ACTION_BACK)
             recordBlockSafely(BlockTarget.INSTAGRAM_REELS)
+            showBriefBlockToast(BlockTarget.INSTAGRAM_REELS, decision)
             return
         }
 
@@ -340,7 +443,11 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun handleYoutube(root: AccessibilityNodeInfo, now: Long) {
+    private fun handleYoutube(
+        root: AccessibilityNodeInfo,
+        now: Long,
+        decision: ActiveBlockDecision
+    ) {
         val isShortsTabSelected = isYoutubeShortsTabSelected(root)
         val isShortsActive = isShortsTabSelected ||
             hasAnyVisibleNodeWithId(root, BlockerSelectors.YOUTUBE_SHORTS_VIEW_IDS)
@@ -359,6 +466,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
             recordBlockSafely(BlockTarget.YOUTUBE_SHORTS)
+            showBriefBlockToast(BlockTarget.YOUTUBE_SHORTS, decision)
             return
         }
 
@@ -367,6 +475,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             consecutiveYoutubeBackAttempts = 1
             performGlobalAction(GLOBAL_ACTION_BACK)
             recordBlockSafely(BlockTarget.YOUTUBE_SHORTS)
+            showBriefBlockToast(BlockTarget.YOUTUBE_SHORTS, decision)
             return
         }
 
@@ -524,5 +633,6 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private companion object {
         const val MAX_TAB_TREE_DEPTH = 4
         const val MAX_ANCESTOR_DEPTH = 4
+        const val BRIEF_TOAST_DURATION_MS = 1_000L
     }
 }

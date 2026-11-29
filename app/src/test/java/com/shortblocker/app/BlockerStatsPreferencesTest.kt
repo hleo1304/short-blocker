@@ -55,33 +55,6 @@ class BlockerStatsPreferencesTest {
     }
 
     @Test
-    fun savedTimeCalculator_applies10MinForShortsAnd15MinForGames() {
-        assertEquals(0, BlockerStatsCalculator.calculateSavedMinutes(shortBlocks = 0, gameBlocks = 0))
-        assertEquals(20, BlockerStatsCalculator.calculateSavedMinutes(shortBlocks = 2, gameBlocks = 0))
-        assertEquals(30, BlockerStatsCalculator.calculateSavedMinutes(shortBlocks = 0, gameBlocks = 2))
-        assertEquals(
-            60,
-            BlockerStatsCalculator.calculateSavedMinutes(
-                mapOf(
-                    BlockTarget.INSTAGRAM_REELS to 2, // 20
-                    BlockTarget.YOUTUBE_SHORTS to 1,  // 10
-                    BlockTarget.BRAWL_STARS to 1,     // 15
-                    BlockTarget.CLASH_OF_CLANS to 1,  // 15
-                    BlockTarget.CLASH_ROYALE to 0     // 0
-                )
-            )
-        )
-    }
-
-    @Test
-    fun formatDurationMinutes_formatsMinutesAndHoursCleanly() {
-        assertEquals("0 min", BlockerStatsCalculator.formatDurationMinutes(0))
-        assertEquals("45 min", BlockerStatsCalculator.formatDurationMinutes(45))
-        assertEquals("1h", BlockerStatsCalculator.formatDurationMinutes(60))
-        assertEquals("2h 15min", BlockerStatsCalculator.formatDurationMinutes(135))
-    }
-
-    @Test
     fun findPeakHour_returnsNullWhenEmptyAndEarliestMaxWhenPopulated() {
         assertNull(BlockerStatsCalculator.findPeakHour(IntArray(24)))
 
@@ -118,15 +91,11 @@ class BlockerStatsPreferencesTest {
         val day1Snap = stats.getSnapshot(today = day1)
         assertEquals(2, day1Snap.todayTotal)
         assertEquals(2, day1Snap.allTimeTotal)
-        assertEquals(25, day1Snap.todaySavedMinutes)
-        assertEquals(25, day1Snap.allTimeSavedMinutes)
 
         // Reading on a new day resets today counters immediately without writing
         val day2ReadBeforeWrite = stats.getSnapshot(today = day2)
         assertEquals(0, day2ReadBeforeWrite.todayTotal)
         assertEquals(2, day2ReadBeforeWrite.allTimeTotal)
-        assertEquals(0, day2ReadBeforeWrite.todaySavedMinutes)
-        assertEquals(25, day2ReadBeforeWrite.allTimeSavedMinutes)
         assertEquals(TargetStats(today = 0, total = 1), day2ReadBeforeWrite.byTarget[BlockTarget.INSTAGRAM_REELS])
 
         // Recording on day2 starts today's count at 1 while preserving all-time
@@ -134,8 +103,6 @@ class BlockerStatsPreferencesTest {
         val day2Snap = stats.getSnapshot(today = day2)
         assertEquals(1, day2Snap.todayTotal)
         assertEquals(3, day2Snap.allTimeTotal)
-        assertEquals(10, day2Snap.todaySavedMinutes)
-        assertEquals(35, day2Snap.allTimeSavedMinutes)
         assertEquals(TargetStats(today = 0, total = 1), day2Snap.byTarget[BlockTarget.INSTAGRAM_REELS])
         assertEquals(TargetStats(today = 1, total = 1), day2Snap.byTarget[BlockTarget.YOUTUBE_SHORTS])
         assertEquals(22, day2Snap.peakHour)
@@ -189,8 +156,6 @@ class BlockerStatsPreferencesTest {
         val snap = stats.getSnapshot(today = today)
         assertEquals(0, snap.todayTotal)
         assertEquals(0, snap.allTimeTotal)
-        assertEquals(0, snap.todaySavedMinutes)
-        assertEquals(0, snap.allTimeSavedMinutes)
         assertNull(snap.peakHour)
         assertNull(snap.lastBlockedEpochMs)
         assertEquals(0, snap.last7DaysShorts.sumOf { it.count })
