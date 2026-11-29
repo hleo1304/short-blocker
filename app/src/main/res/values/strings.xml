@@ -9,6 +9,9 @@
     <string name="action_activate">Activer</string>
     <string name="action_settings">Paramètres</string>
     <string name="action_update">Mettre à jour</string>
+    <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
+    <string name="version_up_to_date_format">v%1$s · À jour</string>
+    <string name="version_offline_format">v%1$s</string>
     <string name="restricted_help_toggle">Bouton grisé ? Voir l\'aide</string>
     <string name="restricted_help_hide">Masquer l\'aide</string>
     <string name="restricted_help_steps">Sur Android 13+, un APK téléchargé est bloqué par défaut :\n1. Appuie une fois sur Short Blocker dans Accessibilité\n2. Ouvre la fiche de l\'app ci-dessous\n3. Menu ⋮ en haut à droite → Autoriser les paramètres restreints\n4. Reviens activer le service</string>
@@ -25,4 +28,19 @@
     <string name="cd_brawl_stars_logo">Logo Brawl Stars</string>
     <string name="cd_clash_of_clans_logo">Logo Clash of Clans</string>
     <string name="cd_clash_royale_logo">Logo Clash Royale</string>
+    <string name="tab_blocker">Bloqueur</string>
+    <string name="tab_stats">Stats</string>
+    <string name="stats_blocked_today_label">BLOQUÉS AUJOURD\'HUI</string>
+    <string name="stats_time_saved_label">TEMPS ÉCONOMISÉ</string>
+    <string name="stats_total_format">Total : %1$s</string>
+    <string name="stats_section_7_days">REELS &amp; SHORTS · 7 JOURS</string>
+    <string name="stats_peak_hour_label">Heure de pic</string>
+    <string name="stats_last_block_label">Dernier blocage</string>
+    <string name="stats_section_by_app">PAR APPLICATION</string>
+    <string name="stats_app_count_format">%1$d auj. · %2$d total</string>
+    <string name="stats_reset_action">Réinitialiser les stats</string>
+    <string name="stats_reset_dialog_title">Réinitialiser les stats ?</string>
+    <string name="stats_reset_dialog_message">Tous les compteurs et l\'historique local seront remis à zéro.</string>
+    <string name="stats_reset_confirm">Réinitialiser</string>
+    <string name="stats_reset_cancel">Annuler</string>
 </resources>

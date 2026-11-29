@@ -8,7 +8,9 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerPreferences
+import com.shortblocker.app.data.BlockerStatsPreferences
 
 /**
  * Ultra-low-overhead [AccessibilityService]:
@@ -21,6 +23,7 @@ import com.shortblocker.app.data.BlockerPreferences
 class ShortBlockerAccessibilityService : AccessibilityService() {
 
     private lateinit var preferences: BlockerPreferences
+    private lateinit var statsPreferences: BlockerStatsPreferences
 
     @Volatile
     private var blockInstagramReels = BlockerPreferences.DEFAULT_ENABLED
@@ -53,6 +56,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         preferences = BlockerPreferences(this)
+        statsPreferences = BlockerStatsPreferences(this)
         preferences.registerListener(preferenceListener)
         syncPreferencesAndServiceFilter()
     }
@@ -150,6 +154,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             if (BlockerSelectors.isInCooldown(now, lastGameRedirectElapsedMs)) return
             lastGameRedirectElapsedMs = now
             performGlobalAction(GLOBAL_ACTION_HOME)
+            gameTargetForPackage(packageName)?.let { recordBlockSafely(it) }
             return
         }
 
@@ -203,6 +208,19 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         else -> false
     }
 
+    private fun gameTargetForPackage(packageName: String): BlockTarget? = when (packageName) {
+        BlockerSelectors.PACKAGE_BRAWL_STARS -> BlockTarget.BRAWL_STARS
+        BlockerSelectors.PACKAGE_CLASH_OF_CLANS -> BlockTarget.CLASH_OF_CLANS
+        BlockerSelectors.PACKAGE_CLASH_ROYALE -> BlockTarget.CLASH_ROYALE
+        else -> null
+    }
+
+    private fun recordBlockSafely(target: BlockTarget) {
+        if (::statsPreferences.isInitialized) {
+            statsPreferences.recordBlock(target)
+        }
+    }
+
     private fun isTransientWidgetClass(className: CharSequence?): Boolean {
         if (className.isNullOrEmpty()) return false
         val name = className.toString()
@@ -242,6 +260,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             if (!tryClickInstagramHomeTab(root)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
+            recordBlockSafely(BlockTarget.INSTAGRAM_REELS)
             return
         }
 
@@ -254,6 +273,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             if (!tryClickInstagramHomeTab(root) && !tryRelaunchInstagramHome()) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
+            recordBlockSafely(BlockTarget.INSTAGRAM_REELS)
             return
         }
 
@@ -261,6 +281,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         if (consecutiveInstagramBackAttempts == 0) {
             consecutiveInstagramBackAttempts = 1
             performGlobalAction(GLOBAL_ACTION_BACK)
+            recordBlockSafely(BlockTarget.INSTAGRAM_REELS)
             return
         }
 
@@ -337,6 +358,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             if (!tryClickYoutubeHomeTab(root)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
+            recordBlockSafely(BlockTarget.YOUTUBE_SHORTS)
             return
         }
 
@@ -344,6 +366,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         if (consecutiveYoutubeBackAttempts == 0) {
             consecutiveYoutubeBackAttempts = 1
             performGlobalAction(GLOBAL_ACTION_BACK)
+            recordBlockSafely(BlockTarget.YOUTUBE_SHORTS)
             return
         }
 
