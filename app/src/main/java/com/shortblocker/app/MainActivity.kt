@@ -1,6 +1,8 @@
 package com.shortblocker.app
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -35,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -57,6 +61,9 @@ import com.shortblocker.app.service.AccessibilityServiceUtils
 import com.shortblocker.app.ui.theme.PureBlack
 import com.shortblocker.app.ui.theme.PureWhite
 import com.shortblocker.app.ui.theme.ShortBlockerTheme
+
+private const val LATEST_APK_URL =
+    "https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk"
 
 class MainActivity : ComponentActivity() {
 
@@ -204,6 +211,31 @@ private fun ShortBlockerScreen() {
                 preferences.setClashRoyaleBlocked(enabled)
             }
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            TextButton(
+                onClick = {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_APK_URL))
+                    runCatching { context.startActivity(intent) }
+                },
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = PureBlack.copy(alpha = 0.6f)
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.action_update),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = TextDecoration.Underline
+                )
+            }
+        }
     }
 }
 
