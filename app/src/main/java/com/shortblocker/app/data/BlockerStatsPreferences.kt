@@ -7,12 +7,16 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 
-enum class BlockTarget(val key: String, val isShortVideo: Boolean) {
-    INSTAGRAM_REELS("instagram_reels", true),
-    YOUTUBE_SHORTS("youtube_shorts", true),
-    BRAWL_STARS("brawl_stars", false),
-    CLASH_OF_CLANS("clash_of_clans", false),
-    CLASH_ROYALE("clash_royale", false)
+enum class BlockTarget(
+    val key: String,
+    val isShortVideo: Boolean,
+    val displayName: String
+) {
+    INSTAGRAM_REELS("instagram_reels", true, "Insta Reels"),
+    YOUTUBE_SHORTS("youtube_shorts", true, "YouTube Shorts"),
+    BRAWL_STARS("brawl_stars", false, "Brawl Stars"),
+    CLASH_OF_CLANS("clash_of_clans", false, "Clash of Clans"),
+    CLASH_ROYALE("clash_royale", false, "Clash Royale")
 }
 
 data class DailyShortStat(
@@ -28,8 +32,6 @@ data class TargetStats(
 data class BlockerStatsSnapshot(
     val todayTotal: Int,
     val allTimeTotal: Int,
-    val todaySavedMinutes: Int,
-    val allTimeSavedMinutes: Int,
     val byTarget: Map<BlockTarget, TargetStats>,
     val last7DaysShorts: List<DailyShortStat>,
     val peakHour: Int?,
@@ -38,23 +40,7 @@ data class BlockerStatsSnapshot(
 
 object BlockerStatsCalculator {
 
-    const val MINUTES_PER_SHORT_BLOCK = 10
-    const val MINUTES_PER_GAME_BLOCK = 15
     const val ROLLING_DAYS = 7
-
-    fun calculateSavedMinutes(shortBlocks: Int, gameBlocks: Int): Int =
-        shortBlocks.coerceAtLeast(0) * MINUTES_PER_SHORT_BLOCK +
-            gameBlocks.coerceAtLeast(0) * MINUTES_PER_GAME_BLOCK
-
-    fun calculateSavedMinutes(countsByTarget: Map<BlockTarget, Int>): Int {
-        var total = 0
-        for ((target, count) in countsByTarget) {
-            val safeCount = count.coerceAtLeast(0)
-            val perBlock = if (target.isShortVideo) MINUTES_PER_SHORT_BLOCK else MINUTES_PER_GAME_BLOCK
-            total += safeCount * perBlock
-        }
-        return total
-    }
 
     fun findPeakHour(hourCounts: IntArray): Int? {
         val limit = minOf(24, hourCounts.size)
@@ -68,18 +54,6 @@ object BlockerStatsCalculator {
             }
         }
         return bestHour
-    }
-
-    fun formatDurationMinutes(totalMinutes: Int): String {
-        if (totalMinutes <= 0) return "0 min"
-        if (totalMinutes < 60) return "$totalMinutes min"
-        val hours = totalMinutes / 60
-        val minutes = totalMinutes % 60
-        return if (minutes == 0) {
-            "${hours}h"
-        } else {
-            "${hours}h ${minutes}min"
-        }
     }
 
     fun formatPeakHourRange(hour: Int?): String {
@@ -252,15 +226,11 @@ class BlockerStatsPreferences internal constructor(
         val isSameDay = store.getString(KEY_TODAY_DATE) == todayIso
 
         val byTarget = LinkedHashMap<BlockTarget, TargetStats>(BlockTarget.entries.size)
-        val todayCounts = LinkedHashMap<BlockTarget, Int>(BlockTarget.entries.size)
-        val totalCounts = LinkedHashMap<BlockTarget, Int>(BlockTarget.entries.size)
 
         for (target in BlockTarget.entries) {
             val todayCount = if (isSameDay) store.getInt(todayTargetKey(target)) else 0
             val totalCount = store.getInt(totalTargetKey(target))
             byTarget[target] = TargetStats(today = todayCount, total = totalCount)
-            todayCounts[target] = todayCount
-            totalCounts[target] = totalCount
         }
 
         val todayTotal = if (isSameDay) store.getInt(KEY_TODAY_TOTAL) else 0
@@ -284,8 +254,6 @@ class BlockerStatsPreferences internal constructor(
         return BlockerStatsSnapshot(
             todayTotal = todayTotal,
             allTimeTotal = allTimeTotal,
-            todaySavedMinutes = BlockerStatsCalculator.calculateSavedMinutes(todayCounts),
-            allTimeSavedMinutes = BlockerStatsCalculator.calculateSavedMinutes(totalCounts),
             byTarget = byTarget,
             last7DaysShorts = last7DaysShorts,
             peakHour = peakHour,

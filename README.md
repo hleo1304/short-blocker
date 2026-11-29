@@ -53,7 +53,8 @@ It intercepts short-form video feeds on **Instagram** and **YouTube** before aud
 
 ### Key Features
 
-- **Strict Black & White Minimalist UI** — Clean Material 3 interface with transparent edge-to-edge bars and a fine monochrome adaptive launcher icon compatible with Samsung One UI Glass mode.
+- **Strict Black & White Minimalist UI** — Clean Material 3 interface across **Bloqueur**, **Stats**, and **Focus** tabs with transparent edge-to-edge bars and a fine monochrome adaptive launcher icon compatible with Samsung One UI Glass mode.
+- **Pomodoro & Multi-Slot Routines (`Focus` Tab)** — Lock all targets for a quick Pomodoro (`25 min`, `60 min`, `90 min`) or configure multiple daily schedules per app (including midnight-crossing slots) with zero background timers or system notifications.
 - **Smooth, Instant Redirection (`35 ms`)** — Context-aware navigation for Reels & Shorts:
   - Dedicated navigation tab → instant in-place switch to the Home tab,
   - Feed, Search, or DM suggestion → native `GLOBAL_ACTION_BACK` preserving scroll position with zero visual flash,
@@ -76,10 +77,11 @@ It intercepts short-form video feeds on **Instagram** and **YouTube** before aud
 
 ```text
 app/src/main/java/com/shortblocker/app/
-├── MainActivity.kt                          # Minimalist B&W Blocker & Stats screens, on-demand update indicator
+├── MainActivity.kt                          # Minimalist B&W Blocker, Stats & Focus screens, on-demand update indicator
 ├── data/
 │   ├── BlockerPreferences.kt                # SharedPreferences persistence for toggles
 │   ├── BlockerStatsPreferences.kt           # Local-only stats & 7-day Reels/Shorts history
+│   ├── FocusSchedulePreferences.kt          # Zero-timer Pomodoro & multi-slot routine engine
 │   └── UpdateChecker.kt                     # On-demand version.json check (HttpURLConnection, 3s timeout)
 ├── service/
 │   ├── AccessibilityServiceUtils.kt         # Service status check & Settings intent

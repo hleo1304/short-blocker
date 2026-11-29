@@ -23,8 +23,8 @@ Specifically:
 
 - The service dynamically restricts `packageNames` and `eventTypes` to only the apps you have toggled on.
 - UI node checks are transient, performed purely in RAM, and recycled immediately — **nothing is logged, persisted, or read from personal messages, passwords, or unrelated apps**.
-- Your toggle states and blocking statistics are stored solely in local `SharedPreferences` on your device.
-- The `AccessibilityService` performs **zero** network activity.
+- Your toggle states, Focus Pomodoro/routine schedules, and blocking statistics are stored solely in local `SharedPreferences` on your device.
+- The `AccessibilityService` performs **zero** network activity and creates **zero** background alarms or persistent timers.
 
 ## 3. Transparent Use of the `INTERNET` Permission
 
