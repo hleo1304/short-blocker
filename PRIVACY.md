@@ -2,7 +2,7 @@
 
 **Last updated:** 2026
 
-Short Blocker is built with a strict **privacy-by-design** and **offline-first** architecture. Your data never leaves your device.
+Short Blocker is built with a strict **privacy-by-design** and **local-first** architecture. Your personal data never leaves your device.
 
 ## 1. Zero Data Collection
 
@@ -10,8 +10,7 @@ Short Blocker does **not** collect, store, transmit, share, or sell any personal
 
 - **0 data collection** — No accounts, no identifiers, no browsing or viewing history.
 - **0 telemetry or analytics** — No crash reporters, no tracking SDKs, no ads.
-- **0 external servers** — The app does not communicate with any backend or third-party service.
-- **0 `INTERNET` permission** — `android.permission.INTERNET` is intentionally absent from [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml). The app is technically incapable of making network requests.
+- **0 custom servers** — Short Blocker operates no backend or analytics server.
 
 ## 2. Strictly Local Use of Android `AccessibilityService`
 
@@ -24,11 +23,17 @@ Specifically:
 
 - The service dynamically restricts `packageNames` and `eventTypes` to only the apps you have toggled on.
 - UI node checks are transient, performed purely in RAM, and recycled immediately — **nothing is logged, persisted, or read from personal messages, passwords, or unrelated apps**.
-- Your toggle states are stored solely in local `SharedPreferences` on your device.
+- Your toggle states and blocking statistics are stored solely in local `SharedPreferences` on your device.
+- The `AccessibilityService` performs **zero** network activity.
 
-## 3. Manual Update Link
+## 3. Transparent Use of the `INTERNET` Permission
 
-The optional **"Mettre à jour"** link at the bottom of the app simply hands off the official GitHub Releases download URL to your system browser via Android's standard `Intent.ACTION_VIEW`. Short Blocker itself never checks for updates in the background and performs no network activity.
+[`AndroidManifest.xml`](app/src/main/AndroidManifest.xml) declares `android.permission.INTERNET` for **one single purpose**:
+
+- **On-demand version check when you open the app** — Once per screen launch (`LaunchedEffect(Unit)`), [`UpdateChecker.kt`](app/src/main/java/com/shortblocker/app/data/UpdateChecker.kt) performs a read-only `GET` request (3-second timeout) to GitHub Releases (`https://github.com/hleo1304/short-blocker/releases/latest/download/version.json`) to compare the latest `versionCode` with the installed version.
+- **Zero personal data sent** — No device ID, no user data, no usage stats, and no query parameters are transmitted.
+- **Zero background network tasks** — No WorkManager, no JobScheduler, no background polling, and zero battery impact when the app is closed.
+- **No `REQUEST_INSTALL_PACKAGES` permission** — If an update is available, tapping the update link simply opens the official GitHub Releases APK URL in your system browser via Android's standard `Intent.ACTION_VIEW`.
 
 ## 4. Contact
 

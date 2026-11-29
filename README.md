@@ -8,7 +8,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-000000?style=flat-square" />
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-000000?style=flat-square" />
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-000000?style=flat-square" />
-  <img alt="Privacy" src="https://img.shields.io/badge/Network-0%20Permissions%20%7C%20100%25%20Local-000000?style=flat-square" />
+  <img alt="Privacy" src="https://img.shields.io/badge/Privacy-0%20Telemetry%20%7C%20100%25%20Local-000000?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/License-All%20Rights%20Reserved-000000?style=flat-square" />
 </p>
 
@@ -42,7 +42,7 @@
 > Because Short Blocker is sideloaded outside the Play Store, Android may initially grey out the Accessibility toggle with a *Paramètres restreints* / *Restricted setting* warning.  
 > To unlock it: open **Paramètres → Applications → Short Blocker → ⋮ (top right) → Autoriser les paramètres restreints** *(Settings → Apps → Short Blocker → ⋮ → Allow restricted settings)*, then return to Accessibility settings and enable **Short Blocker**.
 
-4. **Updates** — You can fetch the latest release anytime from the discreet **Mettre à jour** link at the bottom of the app (opens the direct APK link in your browser — zero background checks, zero `INTERNET` permission).
+4. **Updates** — When you open the app, Short Blocker checks `version.json` on GitHub Releases once on demand (3 s timeout, zero background tasks, no `REQUEST_INSTALL_PACKAGES`). If a newer version is available, a discreet **Mise à jour dispo** link appears at the bottom and opens the direct APK download in your browser.
 
 ---
 
@@ -76,9 +76,11 @@ It intercepts short-form video feeds on **Instagram** and **YouTube** before aud
 
 ```text
 app/src/main/java/com/shortblocker/app/
-├── MainActivity.kt                          # Minimalist B&W control screen, lifecycle sync & update link
+├── MainActivity.kt                          # Minimalist B&W Blocker & Stats screens, on-demand update indicator
 ├── data/
-│   └── BlockerPreferences.kt                # SharedPreferences persistence for toggles
+│   ├── BlockerPreferences.kt                # SharedPreferences persistence for toggles
+│   ├── BlockerStatsPreferences.kt           # Local-only stats & 7-day Reels/Shorts history
+│   └── UpdateChecker.kt                     # On-demand version.json check (HttpURLConnection, 3s timeout)
 ├── service/
 │   ├── AccessibilityServiceUtils.kt         # Service status check & Settings intent
 │   ├── BlockerSelectors.kt                  # Centralized view IDs, dynamic filters & cooldown logic
@@ -107,7 +109,7 @@ app/build/outputs/apk/debug/app-debug.apk
 ## Legal, Privacy & Trademarks
 
 - **Copyright & License**: Copyright © 2026 **hleo1304**. All Rights Reserved. See [`LICENSE`](LICENSE) — source code is visible for inspection and the APK is provided strictly for personal, non-commercial use. Redistribution or commercial use without prior written consent is prohibited.
-- **Privacy**: Short Blocker operates 100% locally with zero data collection, zero telemetry, zero servers, and no `INTERNET` permission. See [`PRIVACY.md`](PRIVACY.md).
+- **Privacy**: Short Blocker operates locally with zero data collection, zero telemetry, and zero background network activity (`INTERNET` is used solely on app launch to read `version.json` from GitHub Releases). See [`PRIVACY.md`](PRIVACY.md).
 - **Third-Party Notices**: Open-source libraries used in this project (Kotlin, Jetpack Compose, AndroidX, Material 3) are listed with their licenses in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Trademarks & Non-Affiliation**: Short Blocker is an independent project and is **not affiliated with, endorsed by, sponsored by, or connected to**:
   - **Meta Platforms, Inc.** (Instagram, Reels),
