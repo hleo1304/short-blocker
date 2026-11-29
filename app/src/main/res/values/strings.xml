@@ -9,6 +9,10 @@
     <string name="action_activate">Activer</string>
     <string name="action_settings">Paramètres</string>
     <string name="action_update">Mettre à jour</string>
+    <string name="restricted_help_toggle">Bouton grisé ? Voir l\'aide</string>
+    <string name="restricted_help_hide">Masquer l\'aide</string>
+    <string name="restricted_help_steps">Sur Android 13+, un APK téléchargé est bloqué par défaut :\n1. Appuie une fois sur Short Blocker dans Accessibilité\n2. Ouvre la fiche de l\'app ci-dessous\n3. Menu ⋮ en haut à droite → Autoriser les paramètres restreints\n4. Reviens activer le service</string>
+    <string name="action_open_app_details">Ouvrir la fiche de l\'app</string>
     <string name="section_short_videos">VIDÉOS COURTES</string>
     <string name="section_games">JEUX</string>
     <string name="label_insta_reels">Insta Reels</string>

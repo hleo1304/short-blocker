@@ -9,6 +9,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,6 +102,7 @@ private fun ShortBlockerScreen() {
     var isServiceEnabled by remember {
         mutableStateOf(AccessibilityServiceUtils.isShortBlockerServiceEnabled(context))
     }
+    var showRestrictedHelp by remember { mutableStateOf(false) }
     var blockInstagramReels by remember {
         mutableStateOf(preferences.isInstagramReelsBlocked())
     }
@@ -140,6 +142,16 @@ private fun ShortBlockerScreen() {
                 AccessibilityServiceUtils.openAccessibilitySettings(context)
             }
         )
+
+        if (!isServiceEnabled) {
+            RestrictedSettingsHelpSection(
+                expanded = showRestrictedHelp,
+                onToggle = { showRestrictedHelp = !showRestrictedHelp },
+                onOpenAppDetails = {
+                    AccessibilityServiceUtils.openAppDetailsSettings(context)
+                }
+            )
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -382,6 +394,71 @@ private fun BlockerToggleCard(
                     uncheckedBorderColor = PureBlack
                 )
             )
+        }
+    }
+}
+
+@Composable
+private fun RestrictedSettingsHelpSection(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenAppDetails: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = onToggle,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = stringResource(
+                    if (expanded) R.string.restricted_help_hide else R.string.restricted_help_toggle
+                ),
+                color = PureBlack,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, PureBlack)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.restricted_help_steps),
+                        color = PureBlack,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+
+                    Button(
+                        onClick = onOpenAppDetails,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = PureBlack
+                        ),
+                        border = BorderStroke(1.dp, PureBlack),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        elevation = null
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_open_app_details),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }
