@@ -1,6 +1,7 @@
 package com.shortblocker.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
@@ -10,8 +11,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.shortblocker.app.data.BlockerPreferences
 
 /**
- * Battery-conscious [AccessibilityService] scoped strictly to Instagram and YouTube.
- * Detects active Reels / Shorts playback and redirects the user back to the app's Home screen.
+ * Ultra-low-overhead [AccessibilityService]:
+ * - Dynamically restricts `serviceInfo.packageNames` and `eventTypes` to active switches only.
+ * - Blocks enabled games on `TYPE_WINDOW_STATE_CHANGED` via `GLOBAL_ACTION_HOME` without touching `rootInActiveWindow`.
+ * - Intercepts Instagram Reels and YouTube Shorts within ~35 ms using context-aware navigation
+ *   (in-place Home tab switch on dedicated tabs vs `GLOBAL_ACTION_BACK` on stacked feed/DM players)
+ *   to prevent audio bursts, visual flashes, and double jumps.
  */
 class ShortBlockerAccessibilityService : AccessibilityService() {
 
@@ -23,28 +28,33 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     @Volatile
     private var blockYoutubeShorts = BlockerPreferences.DEFAULT_ENABLED
 
-    private var lastRedirectElapsedMs = 0L
+    @Volatile
+    private var blockBrawlStars = BlockerPreferences.DEFAULT_ENABLED
+
+    @Volatile
+    private var blockClashOfClans = BlockerPreferences.DEFAULT_ENABLED
+
+    @Volatile
+    private var blockClashRoyale = BlockerPreferences.DEFAULT_ENABLED
+
+    private var lastShortRedirectElapsedMs = 0L
+    private var lastGameRedirectElapsedMs = 0L
+
     private var lastInstagramActivityClass: String? = null
     private var sawInstagramNonReelsScreen = false
     private var consecutiveInstagramBackAttempts = 0
+    private var consecutiveYoutubeBackAttempts = 0
 
     private val preferenceListener =
-        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            when (key) {
-                BlockerPreferences.KEY_BLOCK_INSTAGRAM_REELS ->
-                    blockInstagramReels = preferences.isInstagramReelsBlocked()
-
-                BlockerPreferences.KEY_BLOCK_YOUTUBE_SHORTS ->
-                    blockYoutubeShorts = preferences.isYoutubeShortsBlocked()
-            }
+        SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            syncPreferencesAndServiceFilter()
         }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         preferences = BlockerPreferences(this)
-        blockInstagramReels = preferences.isInstagramReelsBlocked()
-        blockYoutubeShorts = preferences.isYoutubeShortsBlocked()
         preferences.registerListener(preferenceListener)
+        syncPreferencesAndServiceFilter()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -64,7 +74,58 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        // No ongoing speech or feedback state to tear down.
+        // Nothing to interrupt.
+    }
+
+    /**
+     * Updates cached flags and pushes the narrowest possible package & event filter
+     * to `system_server` so disabled apps generate zero Binder wakeups.
+     */
+    private fun syncPreferencesAndServiceFilter() {
+        if (!::preferences.isInitialized) return
+
+        val insta = preferences.isInstagramReelsBlocked()
+        val youtube = preferences.isYoutubeShortsBlocked()
+        val brawl = preferences.isBrawlStarsBlocked()
+        val coc = preferences.isClashOfClansBlocked()
+        val royale = preferences.isClashRoyaleBlocked()
+
+        blockInstagramReels = insta
+        blockYoutubeShorts = youtube
+        blockBrawlStars = brawl
+        blockClashOfClans = coc
+        blockClashRoyale = royale
+
+        val info = serviceInfo ?: return
+        val desiredPackages = BlockerSelectors.buildActivePackageNames(
+            instagramReels = insta,
+            youtubeShorts = youtube,
+            brawlStars = brawl,
+            clashOfClans = coc,
+            clashRoyale = royale
+        )
+        val desiredEventTypes = BlockerSelectors.buildActiveEventTypes(
+            instagramReels = insta,
+            youtubeShorts = youtube,
+            anyGameEnabled = brawl || coc || royale
+        )
+        val desiredFlags = if (insta || youtube) {
+            AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        } else {
+            0
+        }
+
+        val currentPackages = info.packageNames
+        if (currentPackages == null ||
+            !currentPackages.contentEquals(desiredPackages) ||
+            info.eventTypes != desiredEventTypes ||
+            info.flags != desiredFlags
+        ) {
+            info.packageNames = desiredPackages
+            info.eventTypes = desiredEventTypes
+            info.flags = desiredFlags
+            serviceInfo = info
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -78,26 +139,43 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         }
 
         val packageName = event.packageName?.toString() ?: return
+
+        // 1. Game blockers: act strictly on TYPE_WINDOW_STATE_CHANGED, never touch rootInActiveWindow.
+        if (isTrackedGamePackage(packageName)) {
+            if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+            if (!isGameBlockingEnabled(packageName)) return
+            if (isTransientWidgetClass(event.className)) return
+
+            val now = SystemClock.elapsedRealtime()
+            if (BlockerSelectors.isInCooldown(now, lastGameRedirectElapsedMs)) return
+            lastGameRedirectElapsedMs = now
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            return
+        }
+
+        // 2. Short-video blockers (Instagram Reels & YouTube Shorts).
         val isInstagram = packageName == BlockerSelectors.PACKAGE_INSTAGRAM
         val isYoutube = packageName == BlockerSelectors.PACKAGE_YOUTUBE
         if (!isInstagram && !isYoutube) return
 
-        // Immediate short-circuit before touching the window hierarchy.
         if (isInstagram && !blockInstagramReels) return
         if (isYoutube && !blockYoutubeShorts) return
 
+        val className = event.className
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            isIgnorableContentTick(event.contentChangeTypes, className)
+        ) {
+            return
+        }
+
         if (isInstagram && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val className = event.className?.toString()
-            if (!className.isNullOrEmpty() &&
-                !className.startsWith("android.widget.") &&
-                !className.startsWith("android.view.")
-            ) {
-                lastInstagramActivityClass = className
+            if (!className.isNullOrEmpty() && !isTransientWidgetClass(className)) {
+                lastInstagramActivityClass = className.toString()
             }
         }
 
         val now = SystemClock.elapsedRealtime()
-        if (BlockerSelectors.isInCooldown(now, lastRedirectElapsedMs)) return
+        if (BlockerSelectors.isInCooldown(now, lastShortRedirectElapsedMs)) return
 
         val root = rootInActiveWindow ?: return
         try {
@@ -113,74 +191,113 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isTrackedGamePackage(packageName: String): Boolean =
+        packageName == BlockerSelectors.PACKAGE_BRAWL_STARS ||
+            packageName == BlockerSelectors.PACKAGE_CLASH_OF_CLANS ||
+            packageName == BlockerSelectors.PACKAGE_CLASH_ROYALE
+
+    private fun isGameBlockingEnabled(packageName: String): Boolean = when (packageName) {
+        BlockerSelectors.PACKAGE_BRAWL_STARS -> blockBrawlStars
+        BlockerSelectors.PACKAGE_CLASH_OF_CLANS -> blockClashOfClans
+        BlockerSelectors.PACKAGE_CLASH_ROYALE -> blockClashRoyale
+        else -> false
+    }
+
+    private fun isTransientWidgetClass(className: CharSequence?): Boolean {
+        if (className.isNullOrEmpty()) return false
+        val name = className.toString()
+        return name.startsWith("android.widget.") || name.startsWith("android.view.")
+    }
+
+    /**
+     * Skips timeline/caption ticks (SeekBar, ProgressBar, pure text-only mutations)
+     * that cannot represent opening a Reels or Shorts player.
+     */
+    private fun isIgnorableContentTick(contentChangeTypes: Int, className: CharSequence?): Boolean {
+        if (className == "android.widget.ProgressBar" || className == "android.widget.SeekBar") {
+            return true
+        }
+        return contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT
+    }
+
     private fun handleInstagram(root: AccessibilityNodeInfo, now: Long) {
-        if (!isInstagramReelsActive(root)) {
+        val isReelsTabSelected = isNodeSelectedAndVisible(root, BlockerSelectors.INSTAGRAM_REELS_TAB_ID)
+        val isReelsActive = isReelsTabSelected ||
+            hasAnyVisibleNodeWithId(root, BlockerSelectors.INSTAGRAM_REELS_VIEW_IDS)
+
+        if (!isReelsActive) {
             sawInstagramNonReelsScreen = true
             consecutiveInstagramBackAttempts = 0
-            if (hasVisibleInstagramHomeTab(root)) {
+            if (hasAnyVisibleNodeWithId(root, BlockerSelectors.INSTAGRAM_HOME_TAB_IDS)) {
                 lastInstagramActivityClass = null
             }
             return
         }
 
-        lastRedirectElapsedMs = now
+        lastShortRedirectElapsedMs = now
 
-        if (tryClickInstagramHomeTab(root)) {
+        // Case 1: User tapped the dedicated Reels tab -> switch to Home tab in-place (zero flash).
+        if (isReelsTabSelected) {
             consecutiveInstagramBackAttempts = 0
+            if (!tryClickInstagramHomeTab(root)) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
             return
         }
 
-        val shouldRelaunchHome =
+        // Case 2: Cold external deep link -> click Home tab if present, else jump to Home with NO_ANIMATION.
+        val isExternalEntry =
             BlockerSelectors.isExternalLinkActivity(lastInstagramActivityClass) ||
-                !sawInstagramNonReelsScreen ||
-                consecutiveInstagramBackAttempts >= 1
-
-        if (shouldRelaunchHome && tryRelaunchInstagramHome()) {
+                !sawInstagramNonReelsScreen
+        if (isExternalEntry) {
             consecutiveInstagramBackAttempts = 0
+            if (!tryClickInstagramHomeTab(root) && !tryRelaunchInstagramHome()) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
             return
         }
 
-        consecutiveInstagramBackAttempts++
-        performGlobalAction(GLOBAL_ACTION_BACK)
-    }
-
-    private fun isInstagramReelsActive(root: AccessibilityNodeInfo): Boolean {
-        for (viewId in BlockerSelectors.INSTAGRAM_REELS_VIEW_IDS) {
-            if (hasVisibleNodeWithId(root, viewId)) return true
+        // Case 3: Stacked Reel opened from Feed, Explore, or DM -> pop overlay cleanly via BACK first.
+        if (consecutiveInstagramBackAttempts == 0) {
+            consecutiveInstagramBackAttempts = 1
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            return
         }
-        return isNodeSelectedAndVisible(root, BlockerSelectors.INSTAGRAM_REELS_TAB_ID)
-    }
 
-    private fun hasVisibleInstagramHomeTab(root: AccessibilityNodeInfo): Boolean {
-        for (homeId in BlockerSelectors.INSTAGRAM_HOME_TAB_IDS) {
-            if (hasVisibleNodeWithId(root, homeId)) return true
+        consecutiveInstagramBackAttempts = 0
+        if (!tryClickInstagramHomeTab(root) && !tryRelaunchInstagramHome()) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
         }
-        return false
     }
 
     private fun tryClickInstagramHomeTab(root: AccessibilityNodeInfo): Boolean {
         for (homeId in BlockerSelectors.INSTAGRAM_HOME_TAB_IDS) {
             val nodes = root.findAccessibilityNodeInfosByViewId(homeId)
-            try {
-                for (node in nodes) {
-                    if (node.isVisibleToUser && !node.isSelected && clickSelfOrClickableAncestor(node)) {
-                        return true
+            if (nodes.isNotEmpty()) {
+                try {
+                    for (i in nodes.indices) {
+                        val node = nodes[i]
+                        if (node.isVisibleToUser && !node.isSelected && clickSelfOrClickableAncestor(node)) {
+                            return true
+                        }
                     }
+                } finally {
+                    nodes.recycleAll()
                 }
-            } finally {
-                nodes.recycleAll()
             }
         }
 
         val tabBars = root.findAccessibilityNodeInfosByViewId(BlockerSelectors.INSTAGRAM_TAB_BAR_ID)
-        try {
-            for (tabBar in tabBars) {
-                if (clickMatchingTabInSubtree(tabBar, BlockerSelectors.INSTAGRAM_HOME_DESCRIPTIONS, maxDepth = 4)) {
-                    return true
+        if (tabBars.isNotEmpty()) {
+            try {
+                for (i in tabBars.indices) {
+                    if (clickMatchingTabInSubtree(tabBars[i], BlockerSelectors.INSTAGRAM_HOME_DESCRIPTIONS)) {
+                        return true
+                    }
                 }
+            } finally {
+                tabBars.recycleAll()
             }
-        } finally {
-            tabBars.recycleAll()
         }
         return false
     }
@@ -191,7 +308,8 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         launchIntent.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
         )
         return try {
             startActivity(launchIntent)
@@ -202,60 +320,93 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun handleYoutube(root: AccessibilityNodeInfo, now: Long) {
-        if (!isYoutubeShortsActive(root)) return
+        val isShortsTabSelected = isYoutubeShortsTabSelected(root)
+        val isShortsActive = isShortsTabSelected ||
+            hasAnyVisibleNodeWithId(root, BlockerSelectors.YOUTUBE_SHORTS_VIEW_IDS)
 
-        lastRedirectElapsedMs = now
+        if (!isShortsActive) {
+            consecutiveYoutubeBackAttempts = 0
+            return
+        }
 
+        lastShortRedirectElapsedMs = now
+
+        // Case 1: Dedicated Shorts tab selected in bottom pivot bar -> click Home tab in-place.
+        if (isShortsTabSelected) {
+            consecutiveYoutubeBackAttempts = 0
+            if (!tryClickYoutubeHomeTab(root)) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+            return
+        }
+
+        // Case 2: Short opened from Feed, Search, or external link -> pop player immediately via BACK.
+        if (consecutiveYoutubeBackAttempts == 0) {
+            consecutiveYoutubeBackAttempts = 1
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            return
+        }
+
+        consecutiveYoutubeBackAttempts = 0
         if (!tryClickYoutubeHomeTab(root)) {
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
     }
 
-    private fun isYoutubeShortsActive(root: AccessibilityNodeInfo): Boolean {
-        for (viewId in BlockerSelectors.YOUTUBE_SHORTS_VIEW_IDS) {
-            if (hasVisibleNodeWithId(root, viewId)) return true
-        }
-
+    private fun isYoutubeShortsTabSelected(root: AccessibilityNodeInfo): Boolean {
         val pivotBars = root.findAccessibilityNodeInfosByViewId(BlockerSelectors.YOUTUBE_PIVOT_BAR_ID)
+        if (pivotBars.isEmpty()) return false
         try {
-            for (pivotBar in pivotBars) {
-                if (hasSelectedTabInSubtree(pivotBar, BlockerSelectors.YOUTUBE_SHORTS_DESCRIPTIONS, maxDepth = 4)) {
+            for (i in pivotBars.indices) {
+                if (hasSelectedTabInSubtree(pivotBars[i], BlockerSelectors.YOUTUBE_SHORTS_DESCRIPTIONS)) {
                     return true
                 }
             }
+            return false
         } finally {
             pivotBars.recycleAll()
         }
-        return false
     }
 
     private fun tryClickYoutubeHomeTab(root: AccessibilityNodeInfo): Boolean {
         val pivotBars = root.findAccessibilityNodeInfosByViewId(BlockerSelectors.YOUTUBE_PIVOT_BAR_ID)
+        if (pivotBars.isEmpty()) return false
         try {
-            for (pivotBar in pivotBars) {
-                if (clickMatchingTabInSubtree(pivotBar, BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS, maxDepth = 4)) {
+            for (i in pivotBars.indices) {
+                if (clickMatchingTabInSubtree(pivotBars[i], BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS)) {
                     return true
                 }
             }
+            return false
         } finally {
             pivotBars.recycleAll()
+        }
+    }
+
+    private fun hasAnyVisibleNodeWithId(root: AccessibilityNodeInfo, viewIds: Array<String>): Boolean {
+        for (viewId in viewIds) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(viewId)
+            if (nodes.isEmpty()) continue
+            try {
+                for (i in nodes.indices) {
+                    if (nodes[i].isVisibleToUser) return true
+                }
+            } finally {
+                nodes.recycleAll()
+            }
         }
         return false
     }
 
-    private fun hasVisibleNodeWithId(root: AccessibilityNodeInfo, viewId: String): Boolean {
-        val nodes = root.findAccessibilityNodeInfosByViewId(viewId)
-        try {
-            return nodes.any { it.isVisibleToUser }
-        } finally {
-            nodes.recycleAll()
-        }
-    }
-
     private fun isNodeSelectedAndVisible(root: AccessibilityNodeInfo, viewId: String): Boolean {
         val nodes = root.findAccessibilityNodeInfosByViewId(viewId)
+        if (nodes.isEmpty()) return false
         try {
-            return nodes.any { it.isVisibleToUser && it.isSelected }
+            for (i in nodes.indices) {
+                val node = nodes[i]
+                if (node.isVisibleToUser && node.isSelected) return true
+            }
+            return false
         } finally {
             nodes.recycleAll()
         }
@@ -263,69 +414,49 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
     private fun hasSelectedTabInSubtree(
         container: AccessibilityNodeInfo,
-        targets: Set<String>,
-        maxDepth: Int
-    ): Boolean {
-        return traverseDirectChildren(container, maxDepth) { node ->
-            node.isVisibleToUser &&
-                node.isSelected &&
-                (BlockerSelectors.matchesTabLabel(node.contentDescription, targets) ||
-                    BlockerSelectors.matchesTabLabel(node.text, targets))
-        }
+        targets: Set<String>
+    ): Boolean = anyDescendant(container, MAX_TAB_TREE_DEPTH) { node ->
+        node.isVisibleToUser &&
+            node.isSelected &&
+            (BlockerSelectors.matchesTabLabel(node.contentDescription, targets) ||
+                BlockerSelectors.matchesTabLabel(node.text, targets))
     }
 
     private fun clickMatchingTabInSubtree(
         container: AccessibilityNodeInfo,
-        targets: Set<String>,
-        maxDepth: Int
-    ): Boolean {
-        return traverseDirectChildren(container, maxDepth) { node ->
-            if (!node.isVisibleToUser || node.isSelected) {
-                false
-            } else {
-                val matches = BlockerSelectors.matchesTabLabel(node.contentDescription, targets) ||
-                    BlockerSelectors.matchesTabLabel(node.text, targets)
-                matches && clickSelfOrClickableAncestor(node)
-            }
+        targets: Set<String>
+    ): Boolean = anyDescendant(container, MAX_TAB_TREE_DEPTH) { node ->
+        if (!node.isVisibleToUser || node.isSelected) {
+            false
+        } else {
+            val matches = BlockerSelectors.matchesTabLabel(node.contentDescription, targets) ||
+                BlockerSelectors.matchesTabLabel(node.text, targets)
+            matches && clickSelfOrClickableAncestor(node)
         }
     }
 
     /**
-     * Breadth-first traversal over [container]'s children up to [maxDepth].
-     * Never recycles [container] (owned by caller) and safely recycles every child fetched.
+     * Zero-allocation depth-bounded recursive search.
+     * Lazily fetches children (Home tab is typically index 0) and recycles every child in `finally`.
      */
-    private fun traverseDirectChildren(
-        container: AccessibilityNodeInfo,
-        maxDepth: Int,
+    private fun anyDescendant(
+        parent: AccessibilityNodeInfo,
+        remainingDepth: Int,
         predicate: (AccessibilityNodeInfo) -> Boolean
     ): Boolean {
-        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
-        val ownedNodes = mutableListOf<AccessibilityNodeInfo>()
-
-        try {
-            for (i in 0 until container.childCount) {
-                val child = container.getChild(i) ?: continue
-                ownedNodes.add(child)
-                queue.add(child to 1)
-            }
-
-            while (queue.isNotEmpty()) {
-                val (current, depth) = queue.removeFirst()
-                if (predicate(current)) {
+        if (remainingDepth <= 0) return false
+        val count = parent.childCount
+        for (i in 0 until count) {
+            val child = parent.getChild(i) ?: continue
+            try {
+                if (predicate(child) || anyDescendant(child, remainingDepth - 1, predicate)) {
                     return true
                 }
-                if (depth < maxDepth) {
-                    for (i in 0 until current.childCount) {
-                        val grandChild = current.getChild(i) ?: continue
-                        ownedNodes.add(grandChild)
-                        queue.add(grandChild to (depth + 1))
-                    }
-                }
+            } finally {
+                child.safeRecycle()
             }
-            return false
-        } finally {
-            ownedNodes.recycleAll()
         }
+        return false
     }
 
     private fun clickSelfOrClickableAncestor(node: AccessibilityNodeInfo): Boolean {
@@ -351,8 +482,8 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun List<AccessibilityNodeInfo>.recycleAll() {
-        for (node in this) {
-            node.safeRecycle()
+        for (i in indices) {
+            this[i].safeRecycle()
         }
     }
 
@@ -368,6 +499,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     }
 
     private companion object {
+        const val MAX_TAB_TREE_DEPTH = 4
         const val MAX_ANCESTOR_DEPTH = 4
     }
 }

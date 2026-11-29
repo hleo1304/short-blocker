@@ -23,11 +23,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -40,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,12 +64,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
-                AndroidColor.WHITE,
-                AndroidColor.WHITE
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
             ),
             navigationBarStyle = SystemBarStyle.light(
-                AndroidColor.WHITE,
-                AndroidColor.WHITE
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
             )
         )
 
@@ -73,7 +77,7 @@ class MainActivity : ComponentActivity() {
             ShortBlockerTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = PureWhite
+                    color = MaterialTheme.colorScheme.background
                 ) {
                     ShortBlockerScreen()
                 }
@@ -96,20 +100,32 @@ private fun ShortBlockerScreen() {
     var blockYoutubeShorts by remember {
         mutableStateOf(preferences.isYoutubeShortsBlocked())
     }
+    var blockBrawlStars by remember {
+        mutableStateOf(preferences.isBrawlStarsBlocked())
+    }
+    var blockClashOfClans by remember {
+        mutableStateOf(preferences.isClashOfClansBlocked())
+    }
+    var blockClashRoyale by remember {
+        mutableStateOf(preferences.isClashRoyaleBlocked())
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         isServiceEnabled = AccessibilityServiceUtils.isShortBlockerServiceEnabled(context)
         blockInstagramReels = preferences.isInstagramReelsBlocked()
         blockYoutubeShorts = preferences.isYoutubeShortsBlocked()
+        blockBrawlStars = preferences.isBrawlStarsBlocked()
+        blockClashOfClans = preferences.isClashOfClansBlocked()
+        blockClashRoyale = preferences.isClashRoyaleBlocked()
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PureWhite)
             .systemBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         AccessibilityStatusBanner(
             isEnabled = isServiceEnabled,
@@ -118,7 +134,7 @@ private fun ShortBlockerScreen() {
             }
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = stringResource(R.string.app_name),
@@ -128,7 +144,7 @@ private fun ShortBlockerScreen() {
             letterSpacing = (-0.5).sp
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        SectionHeader(title = stringResource(R.string.section_short_videos))
 
         BlockerToggleCard(
             iconRes = R.drawable.ic_instagram_mono,
@@ -151,7 +167,56 @@ private fun ShortBlockerScreen() {
                 preferences.setYoutubeShortsBlocked(enabled)
             }
         )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        SectionHeader(title = stringResource(R.string.section_games))
+
+        BlockerToggleCard(
+            iconRes = R.drawable.ic_brawlstars_mono,
+            iconContentDescription = stringResource(R.string.cd_brawl_stars_logo),
+            label = stringResource(R.string.label_brawl_stars),
+            checked = blockBrawlStars,
+            onCheckedChange = { enabled ->
+                blockBrawlStars = enabled
+                preferences.setBrawlStarsBlocked(enabled)
+            }
+        )
+
+        BlockerToggleCard(
+            iconRes = R.drawable.ic_clashofclans_mono,
+            iconContentDescription = stringResource(R.string.cd_clash_of_clans_logo),
+            label = stringResource(R.string.label_clash_of_clans),
+            checked = blockClashOfClans,
+            onCheckedChange = { enabled ->
+                blockClashOfClans = enabled
+                preferences.setClashOfClansBlocked(enabled)
+            }
+        )
+
+        BlockerToggleCard(
+            iconRes = R.drawable.ic_clashroyale_mono,
+            iconContentDescription = stringResource(R.string.cd_clash_royale_logo),
+            label = stringResource(R.string.label_clash_royale),
+            checked = blockClashRoyale,
+            onCheckedChange = { enabled ->
+                blockClashRoyale = enabled
+                preferences.setClashRoyaleBlocked(enabled)
+            }
+        )
     }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        color = PureBlack,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.2.sp,
+        modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+    )
 }
 
 @Composable
@@ -162,7 +227,7 @@ private fun AccessibilityStatusBanner(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = PureWhite,
+        color = Color.Transparent,
         border = BorderStroke(1.dp, PureBlack)
     ) {
         Row(
@@ -184,9 +249,7 @@ private fun AccessibilityStatusBanner(
                             if (isEnabled) {
                                 Modifier.background(PureBlack)
                             } else {
-                                Modifier
-                                    .background(PureWhite)
-                                    .border(1.5.dp, PureBlack, CircleShape)
+                                Modifier.border(1.5.dp, PureBlack, CircleShape)
                             }
                         )
                 )
@@ -215,7 +278,7 @@ private fun AccessibilityStatusBanner(
                 onClick = onOpenSettings,
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isEnabled) PureWhite else PureBlack,
+                    containerColor = if (isEnabled) Color.Transparent else PureBlack,
                     contentColor = if (isEnabled) PureBlack else PureWhite
                 ),
                 border = BorderStroke(1.dp, PureBlack),
@@ -243,15 +306,16 @@ private fun BlockerToggleCard(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Surface(
+        onClick = { onCheckedChange(!checked) },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = PureWhite,
+        color = Color.Transparent,
         border = BorderStroke(1.5.dp, PureBlack)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -263,13 +327,13 @@ private fun BlockerToggleCard(
                     painter = painterResource(id = iconRes),
                     contentDescription = iconContentDescription,
                     tint = PureBlack,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = label,
                     color = PureBlack,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -282,7 +346,7 @@ private fun BlockerToggleCard(
                     checkedTrackColor = PureBlack,
                     checkedBorderColor = PureBlack,
                     uncheckedThumbColor = PureBlack,
-                    uncheckedTrackColor = PureWhite,
+                    uncheckedTrackColor = Color.Transparent,
                     uncheckedBorderColor = PureBlack
                 )
             )
