@@ -8,8 +8,41 @@
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-000000?style=flat-square" />
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-000000?style=flat-square" />
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-000000?style=flat-square" />
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-000000?style=flat-square" />
+  <img alt="Privacy" src="https://img.shields.io/badge/Network-0%20Permissions%20%7C%20100%25%20Local-000000?style=flat-square" />
+  <img alt="License" src="https://img.shields.io/badge/License-All%20Rights%20Reserved-000000?style=flat-square" />
 </p>
+
+---
+
+## Download & Installation
+
+<p align="center">
+  <a href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">
+    <img src="docs/qr-download.png" alt="Scan to download short-blocker.apk" width="210" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">
+    <img alt="Download APK" src="https://img.shields.io/badge/Download%20Latest%20APK-short--blocker.apk-000000?style=for-the-badge&logo=android&logoColor=white" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>Scan the QR code with your phone camera or click the button above (<a href="https://github.com/hleo1304/short-blocker/releases/latest">all releases</a>).</sub>
+</p>
+
+### Installation Steps
+
+1. **Download the APK** — Scan the QR code above or tap [**`short-blocker.apk`**](https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk).
+2. **Install on Android** — Open the downloaded `.apk` file and allow installation from your browser or Files app if prompted.
+3. **Enable the Accessibility Service** — Open **Short Blocker**, tap the accessibility banner at the top, and enable **Short Blocker** under *Installed apps*.
+
+> **Android 13+ / Samsung One UI — *Paramètres restreints* (*Restricted settings*)**  
+> Because Short Blocker is sideloaded outside the Play Store, Android may initially grey out the Accessibility toggle with a *Paramètres restreints* / *Restricted setting* warning.  
+> To unlock it: open **Paramètres → Applications → Short Blocker → ⋮ (top right) → Autoriser les paramètres restreints** *(Settings → Apps → Short Blocker → ⋮ → Allow restricted settings)*, then return to Accessibility settings and enable **Short Blocker**.
+
+4. **Updates** — You can fetch the latest release anytime from the discreet **Mettre à jour** link at the bottom of the app (opens the direct APK link in your browser — zero background checks, zero `INTERNET` permission).
 
 ---
 
@@ -43,7 +76,7 @@ It intercepts short-form video feeds on **Instagram** and **YouTube** before aud
 
 ```text
 app/src/main/java/com/shortblocker/app/
-├── MainActivity.kt                          # Minimalist B&W control screen & lifecycle sync
+├── MainActivity.kt                          # Minimalist B&W control screen, lifecycle sync & update link
 ├── data/
 │   └── BlockerPreferences.kt                # SharedPreferences persistence for toggles
 ├── service/
@@ -53,21 +86,6 @@ app/src/main/java/com/shortblocker/app/
 └── ui/theme/
     └── Theme.kt                             # Strict monochrome Material 3 theme
 ```
-
----
-
-## Installation (APK)
-
-<p align="center">
-  <a href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">
-    <img src="docs/qr-download.png" alt="Scan to download short-blocker.apk" width="180" />
-  </a>
-</p>
-
-1. Scan the QR code above or download [**`short-blocker.apk`**](https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk) from [**Releases**](https://github.com/hleo1304/short-blocker/releases/latest) *(or build from source below)*.
-2. Open the `.apk` file on your Android device and allow installation from your browser/files app if prompted.
-3. Open **Short Blocker**, tap the accessibility banner at the top, and enable **Short Blocker** under *Installed apps*.
-   > **Android 13+ / Samsung One UI note:** If the toggle is greyed out as a *Restricted setting*, go to **Settings → Apps → Short Blocker → ⋮ (top right) → Allow restricted settings**, then return to Accessibility settings.
 
 ---
 
@@ -86,6 +104,14 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
-## License
+## Legal, Privacy & Trademarks
 
-Released under the [MIT License](LICENSE).
+- **Copyright & License**: Copyright © 2026 **hleo1304**. All Rights Reserved. See [`LICENSE`](LICENSE) — source code is visible for inspection and the APK is provided strictly for personal, non-commercial use. Redistribution or commercial use without prior written consent is prohibited.
+- **Privacy**: Short Blocker operates 100% locally with zero data collection, zero telemetry, zero servers, and no `INTERNET` permission. See [`PRIVACY.md`](PRIVACY.md).
+- **Third-Party Notices**: Open-source libraries used in this project (Kotlin, Jetpack Compose, AndroidX, Material 3) are listed with their licenses in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Trademarks & Non-Affiliation**: Short Blocker is an independent project and is **not affiliated with, endorsed by, sponsored by, or connected to**:
+  - **Meta Platforms, Inc.** (Instagram, Reels),
+  - **Google LLC** (YouTube, YouTube Shorts, Android), or
+  - **Supercell Oy** (Brawl Stars, Clash of Clans, Clash Royale).  
+  All product names, logos, and brands are the property of their respective owners and are referenced solely for identification and compatibility purposes.
+- **Disclaimer ("AS IS")**: This software is provided **"AS IS"**, without warranty of any kind, express or implied. Use at your own discretion.

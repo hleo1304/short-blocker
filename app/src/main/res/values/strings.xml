@@ -8,6 +8,7 @@
     <string name="status_inactive">Inactif</string>
     <string name="action_activate">Activer</string>
     <string name="action_settings">Paramètres</string>
+    <string name="action_update">Mettre à jour</string>
     <string name="section_short_videos">VIDÉOS COURTES</string>
     <string name="section_games">JEUX</string>
     <string name="label_insta_reels">Insta Reels</string>
