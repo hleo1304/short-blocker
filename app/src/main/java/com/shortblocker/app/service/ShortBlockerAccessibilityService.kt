@@ -4,21 +4,13 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.View
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.TextView
+import android.widget.Toast
 import com.shortblocker.app.data.ActiveBlockDecision
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerPreferences
@@ -64,8 +56,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private var routinesByTarget: Map<BlockTarget, List<TimeSlot>> = emptyMap()
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var activeOverlayView: View? = null
-    private var cancelOverlayRunnable: Runnable? = null
+    private var activeToast: Toast? = null
 
     private var lastShortRedirectElapsedMs = 0L
     private var lastGameRedirectElapsedMs = 0L
@@ -285,75 +276,17 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private fun showBriefBlockToast(target: BlockTarget, decision: ActiveBlockDecision) {
         val message = FocusScheduleEngine.formatBlockToastMessage(target.displayName, decision)
         mainHandler.post {
-            cancelOverlayRunnable?.let { mainHandler.removeCallbacks(it) }
-            removeActiveOverlayLocked()
-
-            val windowManager = getSystemService(WindowManager::class.java) ?: return@post
-            val density = resources.displayMetrics.density
-            val hPad = (16 * density).toInt()
-            val vPad = (9 * density).toInt()
-
-            val pillView = TextView(this).apply {
-                text = message
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setPadding(hPad, vPad, hPad, vPad)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 24f * density
-                    setColor(Color.BLACK)
-                    setStroke((1 * density).toInt().coerceAtLeast(1), 0x4DFFFFFF)
-                }
-                elevation = 4f * density
+            activeToast?.cancel()
+            activeToast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).also {
+                it.show()
             }
-
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                y = (76 * density).toInt()
-            }
-
-            try {
-                windowManager.addView(pillView, params)
-                activeOverlayView = pillView
-            } catch (_: Exception) {
-                activeOverlayView = null
-                return@post
-            }
-
-            val cancelRunnable = Runnable {
-                if (activeOverlayView === pillView) {
-                    removeActiveOverlayLocked()
-                }
-            }
-            cancelOverlayRunnable = cancelRunnable
-            mainHandler.postDelayed(cancelRunnable, BRIEF_TOAST_DURATION_MS)
         }
     }
 
     private fun clearPendingToast() {
         mainHandler.post {
-            cancelOverlayRunnable?.let { mainHandler.removeCallbacks(it) }
-            cancelOverlayRunnable = null
-            removeActiveOverlayLocked()
-        }
-    }
-
-    private fun removeActiveOverlayLocked() {
-        val view = activeOverlayView ?: return
-        activeOverlayView = null
-        try {
-            getSystemService(WindowManager::class.java)?.removeViewImmediate(view)
-        } catch (_: Exception) {
-            // View was already detached or window manager is tearing down.
+            activeToast?.cancel()
+            activeToast = null
         }
     }
 
@@ -686,6 +619,5 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private companion object {
         const val MAX_TAB_TREE_DEPTH = 4
         const val MAX_ANCESTOR_DEPTH = 4
-        const val BRIEF_TOAST_DURATION_MS = 1_000L
     }
 }

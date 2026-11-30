@@ -47,34 +47,33 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest -PappVersionCode=${{ env.VERSION_CODE }} -PappVersionName=${{ env.VERSION_NAME }}
 
-      - name: Build APK (signed Release if secrets are set, otherwise Debug)
+      - name: Build signed Release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          VERSION_ARGS="-PappVersionCode=${{ env.VERSION_CODE }} -PappVersionName=${{ env.VERSION_NAME }}"
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            ./gradlew assembleRelease $VERSION_ARGS
-            echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
-            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 \
-              app/build/outputs/apk/release/app-release-unsigned.apk \
-              app-release-aligned.apk
-            "$BUILD_TOOLS_DIR/apksigner" sign \
-              --ks release.jks \
-              --ks-pass env:KEYSTORE_PASSWORD \
-              --ks-key-alias "$KEY_ALIAS" \
-              --key-pass env:KEY_PASSWORD \
-              --out short-blocker.apk \
-              app-release-aligned.apk
-            "$BUILD_TOOLS_DIR/apksigner" verify short-blocker.apk
-            rm -f release.jks app-release-aligned.apk
-          else
-            ./gradlew assembleDebug $VERSION_ARGS
-            cp app/build/outputs/apk/debug/app-debug.apk short-blocker.apk
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing Release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Refusing to fall back to a Debug APK."
+            exit 1
           fi
+          VERSION_ARGS="-PappVersionCode=${{ env.VERSION_CODE }} -PappVersionName=${{ env.VERSION_NAME }}"
+          ./gradlew assembleRelease $VERSION_ARGS
+          echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release.jks \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD \
+            --out short-blocker.apk \
+            app-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify short-blocker.apk
+          rm -f release.jks app-release-aligned.apk
           printf '{"versionCode": %s, "versionName": "%s"}\n' "${{ env.VERSION_CODE }}" "${{ env.VERSION_NAME }}" > version.json
 
       - name: Upload APK artifact

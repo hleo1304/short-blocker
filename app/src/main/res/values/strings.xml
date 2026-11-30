@@ -11,7 +11,7 @@
     <string name="action_update">Mettre à jour</string>
     <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
     <string name="update_dialog_title">Mise à jour disponible</string>
-    <string name="update_dialog_message">Pensez à désactiver le Bloqueur automatique sur Samsung avant d\'installer la mise à jour : Paramètres &gt; Sécurité et confidentialité &gt; Bloqueur automatique.</string>
+    <string name="update_dialog_message">Pensez à désactiver le Bloqueur automatique sur Samsung avant d\'installer la mise à jour (Paramètres &gt; Sécurité et confidentialité &gt; Bloqueur automatique), puis à le réactiver immédiatement après l\'installation.</string>
     <string name="update_dialog_security_settings">Paramètres sécurité</string>
     <string name="update_dialog_download">Télécharger</string>
     <string name="version_up_to_date_format">v%1$s · À jour</string>
