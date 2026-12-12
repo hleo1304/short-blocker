@@ -29,622 +29,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Local Pure-JS QR Code SVG Generator (ISO/IEC 18004, Byte mode, ECC M)
-  // ---------------------------------------------------------------------------
-  var ShortBlockerQR = (function () {
-    // Version specs for Error Correction Level M (Versions 1..10)
-    // [version, dataCodewords, ecPerBlock, g1Blocks, g1Data, g2Blocks, g2Data]
-    var VERSION_SPECS = [
-      null,
-      [1, 16, 10, 1, 16, 0, 0],
-      [2, 28, 16, 1, 28, 0, 0],
-      [3, 44, 26, 1, 44, 0, 0],
-      [4, 64, 18, 2, 32, 0, 0],
-      [5, 86, 24, 2, 43, 0, 0],
-      [6, 108, 16, 4, 27, 0, 0],
-      [7, 124, 18, 4, 31, 0, 0],
-      [8, 154, 22, 2, 38, 2, 39],
-      [9, 182, 22, 3, 36, 2, 37],
-      [10, 216, 26, 4, 43, 1, 44]
-    ];
-
-    var ALIGNMENT_CENTERS = [
-      null,
-      [],
-      [6, 18],
-      [6, 22],
-      [6, 26],
-      [6, 30],
-      [6, 34],
-      [6, 22, 38],
-      [6, 24, 42],
-      [6, 26, 46],
-      [6, 28, 50]
-    ];
-
-    // GF(256) with primitive polynomial 0x11d
-    var GF_EXP = new Array(512);
-    var GF_LOG = new Array(256);
-    (function initGaloisField() {
-      var x = 1;
-      for (var i = 0; i < 255; i++) {
-        GF_EXP[i] = x;
-        GF_LOG[x] = i;
-        x <<= 1;
-        if (x & 0x100) {
-          x ^= 0x11d;
-        }
-      }
-      for (var j = 255; j < 512; j++) {
-        GF_EXP[j] = GF_EXP[j - 255];
-      }
-    })();
-
-    function gfMul(a, b) {
-      if (a === 0 || b === 0) {
-        return 0;
-      }
-      return GF_EXP[GF_LOG[a] + GF_LOG[b]];
-    }
-
-    function rsGeneratorPoly(ecCount) {
-      var poly = [1];
-      for (var i = 0; i < ecCount; i++) {
-        var factor = [1, GF_EXP[i]];
-        var next = new Array(poly.length + 1);
-        for (var k = 0; k < next.length; k++) {
-          next[k] = 0;
-        }
-        for (var a = 0; a < poly.length; a++) {
-          for (var b = 0; b < factor.length; b++) {
-            next[a + b] ^= gfMul(poly[a], factor[b]);
-          }
-        }
-        poly = next;
-      }
-      return poly;
-    }
-
-    function rsComputeECC(data, ecCount) {
-      var gen = rsGeneratorPoly(ecCount);
-      var msg = new Array(data.length + ecCount);
-      for (var i = 0; i < data.length; i++) {
-        msg[i] = data[i];
-      }
-      for (var j = data.length; j < msg.length; j++) {
-        msg[j] = 0;
-      }
-      for (var k = 0; k < data.length; k++) {
-        var coef = msg[k];
-        if (coef !== 0) {
-          for (var g = 1; g < gen.length; g++) {
-            msg[k + g] ^= gfMul(gen[g], coef);
-          }
-        }
-      }
-      return msg.slice(data.length);
-    }
-
-    function encodeUtf8Bytes(text) {
-      if (typeof TextEncoder !== 'undefined') {
-        return Array.from(new TextEncoder().encode(text));
-      }
-      var encoded = unescape(encodeURIComponent(text));
-      var bytes = new Array(encoded.length);
-      for (var i = 0; i < encoded.length; i++) {
-        bytes[i] = encoded.charCodeAt(i) & 0xff;
-      }
-      return bytes;
-    }
-
-    function selectVersion(byteLen) {
-      for (var v = 1; v < VERSION_SPECS.length; v++) {
-        var dataCW = VERSION_SPECS[v][1];
-        var countBits = v <= 9 ? 8 : 16;
-        var neededBits = 4 + countBits + byteLen * 8;
-        if (neededBits <= dataCW * 8) {
-          return v;
-        }
-      }
-      throw new Error('QR payload exceeds supported version 10 capacity');
-    }
-
-    function buildCodewords(bytes, version) {
-      var spec = VERSION_SPECS[version];
-      var dataCW = spec[1];
-      var ecPerBlock = spec[2];
-      var g1Blocks = spec[3];
-      var g1Data = spec[4];
-      var g2Blocks = spec[5];
-      var g2Data = spec[6];
-
-      var bits = [];
-      function pushBits(val, len) {
-        for (var i = len - 1; i >= 0; i--) {
-          bits.push((val >> i) & 1);
-        }
-      }
-
-      // Byte mode indicator (0100)
-      pushBits(4, 4);
-      // Character count indicator
-      pushBits(bytes.length, version <= 9 ? 8 : 16);
-      // Payload bytes
-      for (var i = 0; i < bytes.length; i++) {
-        pushBits(bytes[i], 8);
-      }
-      // Terminator (up to 4 zero bits)
-      var totalDataBits = dataCW * 8;
-      var termLen = Math.min(4, totalDataBits - bits.length);
-      pushBits(0, termLen);
-      // Pad to byte boundary
-      while (bits.length % 8 !== 0) {
-        bits.push(0);
-      }
-      // Pad codewords alternating 0xEC and 0x11
-      var padBytes = [0xec, 0x11];
-      var padIdx = 0;
-      while (bits.length < totalDataBits) {
-        pushBits(padBytes[padIdx % 2], 8);
-        padIdx++;
-      }
-
-      var dataBytes = new Array(dataCW);
-      for (var c = 0; c < dataCW; c++) {
-        var bVal = 0;
-        for (var bit = 0; bit < 8; bit++) {
-          bVal = (bVal << 1) | bits[c * 8 + bit];
-        }
-        dataBytes[c] = bVal;
-      }
-
-      // Split into RS blocks
-      var dataBlocks = [];
-      var ecBlocks = [];
-      var offset = 0;
-      var totalBlocks = g1Blocks + g2Blocks;
-      for (var b = 0; b < totalBlocks; b++) {
-        var len = b < g1Blocks ? g1Data : g2Data;
-        var block = dataBytes.slice(offset, offset + len);
-        offset += len;
-        dataBlocks.push(block);
-        ecBlocks.push(rsComputeECC(block, ecPerBlock));
-      }
-
-      // Interleave data codewords
-      var result = [];
-      var maxDataLen = Math.max(g1Data, g2Data);
-      for (var d = 0; d < maxDataLen; d++) {
-        for (var blk = 0; blk < dataBlocks.length; blk++) {
-          if (d < dataBlocks[blk].length) {
-            result.push(dataBlocks[blk][d]);
-          }
-        }
-      }
-      // Interleave EC codewords
-      for (var e = 0; e < ecPerBlock; e++) {
-        for (var blk2 = 0; blk2 < ecBlocks.length; blk2++) {
-          result.push(ecBlocks[blk2][e]);
-        }
-      }
-      return result;
-    }
-
-    function createMatrix(size) {
-      var m = new Array(size);
-      for (var r = 0; r < size; r++) {
-        m[r] = new Array(size);
-        for (var c = 0; c < size; c++) {
-          m[r][c] = 0;
-        }
-      }
-      return m;
-    }
-
-    function setFunctionModule(modules, isFn, r, c, dark) {
-      modules[r][c] = dark ? 1 : 0;
-      isFn[r][c] = 1;
-    }
-
-    function drawFinderAndSeparator(modules, isFn, size, topR, leftC) {
-      for (var dr = -1; dr <= 7; dr++) {
-        for (var dc = -1; dc <= 7; dc++) {
-          var r = topR + dr;
-          var c = leftC + dc;
-          if (r < 0 || r >= size || c < 0 || c >= size) {
-            continue;
-          }
-          var inFinder = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
-          var isDark = false;
-          if (inFinder) {
-            var dist = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
-            isDark = dist !== 2;
-          }
-          setFunctionModule(modules, isFn, r, c, isDark);
-        }
-      }
-    }
-
-    function drawAlignmentPattern(modules, isFn, centerR, centerC) {
-      for (var dr = -2; dr <= 2; dr++) {
-        for (var dc = -2; dc <= 2; dc++) {
-          var dist = Math.max(Math.abs(dr), Math.abs(dc));
-          setFunctionModule(modules, isFn, centerR + dr, centerC + dc, dist !== 1);
-        }
-      }
-    }
-
-    function computeFormatBits(maskId) {
-      // ECC Level M = 00 (2 bits)
-      var data = maskId & 0x7;
-      var rem = data << 10;
-      for (var i = 14; i >= 10; i--) {
-        if ((rem >> i) & 1) {
-          rem ^= 0x537 << (i - 10);
-        }
-      }
-      return ((data << 10) | rem) ^ 0x5412;
-    }
-
-    function computeVersionBits(version) {
-      var rem = version << 12;
-      for (var i = 17; i >= 12; i--) {
-        if ((rem >> i) & 1) {
-          rem ^= 0x1f25 << (i - 12);
-        }
-      }
-      return (version << 12) | rem;
-    }
-
-    function drawFormatInfo(modules, isFn, size, maskId) {
-      var fmt = computeFormatBits(maskId);
-      for (var i = 0; i <= 14; i++) {
-        var bit = (fmt >> i) & 1;
-        // First copy: top-left vertical then horizontal
-        if (i < 6) {
-          setFunctionModule(modules, isFn, i, 8, bit);
-        } else if (i === 6) {
-          setFunctionModule(modules, isFn, 7, 8, bit);
-        } else if (i === 7) {
-          setFunctionModule(modules, isFn, 8, 8, bit);
-        } else if (i === 8) {
-          setFunctionModule(modules, isFn, 8, 7, bit);
-        } else {
-          setFunctionModule(modules, isFn, 8, 14 - i, bit);
-        }
-
-        // Second copy: top-right horizontal then bottom-left vertical
-        if (i < 8) {
-          setFunctionModule(modules, isFn, 8, size - 1 - i, bit);
-        } else {
-          setFunctionModule(modules, isFn, size - 15 + i, 8, bit);
-        }
-      }
-    }
-
-    function drawVersionInfo(modules, isFn, size, version) {
-      if (version < 7) {
-        return;
-      }
-      var vBits = computeVersionBits(version);
-      for (var i = 0; i < 18; i++) {
-        var bit = (vBits >> i) & 1;
-        var a = Math.floor(i / 3);
-        var b = size - 11 + (i % 3);
-        setFunctionModule(modules, isFn, a, b, bit);
-        setFunctionModule(modules, isFn, b, a, bit);
-      }
-    }
-
-    function setupFunctionPatterns(modules, isFn, size, version) {
-      // Finders + separators
-      drawFinderAndSeparator(modules, isFn, size, 0, 0);
-      drawFinderAndSeparator(modules, isFn, size, 0, size - 7);
-      drawFinderAndSeparator(modules, isFn, size, size - 7, 0);
-
-      // Timing patterns
-      for (var i = 8; i <= size - 9; i++) {
-        var dark = i % 2 === 0;
-        if (!isFn[6][i]) {
-          setFunctionModule(modules, isFn, 6, i, dark);
-        }
-        if (!isFn[i][6]) {
-          setFunctionModule(modules, isFn, i, 6, dark);
-        }
-      }
-
-      // Alignment patterns
-      var centers = ALIGNMENT_CENTERS[version];
-      for (var rIdx = 0; rIdx < centers.length; rIdx++) {
-        for (var cIdx = 0; cIdx < centers.length; cIdx++) {
-          var ar = centers[rIdx];
-          var ac = centers[cIdx];
-          if (!isFn[ar][ac]) {
-            drawAlignmentPattern(modules, isFn, ar, ac);
-          }
-        }
-      }
-
-      // Dark module
-      setFunctionModule(modules, isFn, size - 8, 8, true);
-
-      // Reserve format & version cells
-      drawFormatInfo(modules, isFn, size, 0);
-      drawVersionInfo(modules, isFn, size, version);
-    }
-
-    function placeCodewords(modules, isFn, size, codewords) {
-      var bitIndex = 0;
-      var totalBits = codewords.length * 8;
-      var upward = true;
-
-      for (var right = size - 1; right >= 1; right -= 2) {
-        if (right === 6) {
-          right = 5;
-        }
-        for (var step = 0; step < size; step++) {
-          var r = upward ? size - 1 - step : step;
-          for (var offset = 0; offset < 2; offset++) {
-            var c = right - offset;
-            if (!isFn[r][c]) {
-              var bit = 0;
-              if (bitIndex < totalBits) {
-                var byteIdx = bitIndex >> 3;
-                var bitPos = 7 - (bitIndex & 7);
-                bit = (codewords[byteIdx] >> bitPos) & 1;
-              }
-              modules[r][c] = bit;
-              bitIndex++;
-            }
-          }
-        }
-        upward = !upward;
-      }
-    }
-
-    function maskPredicate(maskId, r, c) {
-      switch (maskId) {
-        case 0:
-          return (r + c) % 2 === 0;
-        case 1:
-          return r % 2 === 0;
-        case 2:
-          return c % 3 === 0;
-        case 3:
-          return (r + c) % 3 === 0;
-        case 4:
-          return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
-        case 5:
-          return ((r * c) % 2) + ((r * c) % 3) === 0;
-        case 6:
-          return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
-        case 7:
-          return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
-        default:
-          return false;
-      }
-    }
-
-    function applyMask(modules, isFn, size, maskId) {
-      for (var r = 0; r < size; r++) {
-        for (var c = 0; c < size; c++) {
-          if (!isFn[r][c] && maskPredicate(maskId, r, c)) {
-            modules[r][c] ^= 1;
-          }
-        }
-      }
-    }
-
-    function evaluatePenalty(modules, size) {
-      var penalty = 0;
-      var darkCount = 0;
-
-      // N1 + N3 on rows and columns
-      for (var r = 0; r < size; r++) {
-        var rowRunColor = modules[r][0];
-        var rowRunLen = 1;
-        var colRunColor = modules[0][r];
-        var colRunLen = 1;
-
-        for (var c = 0; c < size; c++) {
-          if (modules[r][c] === 1) {
-            darkCount++;
-          }
-          if (c > 0) {
-            if (modules[r][c] === rowRunColor) {
-              rowRunLen++;
-            } else {
-              if (rowRunLen >= 5) {
-                penalty += 3 + (rowRunLen - 5);
-              }
-              rowRunColor = modules[r][c];
-              rowRunLen = 1;
-            }
-
-            if (modules[c][r] === colRunColor) {
-              colRunLen++;
-            } else {
-              if (colRunLen >= 5) {
-                penalty += 3 + (colRunLen - 5);
-              }
-              colRunColor = modules[c][r];
-              colRunLen = 1;
-            }
-          }
-
-          // N3 finder-like patterns in row and column (length 11)
-          if (c <= size - 11) {
-            var rowMatchA =
-              modules[r][c] === 1 &&
-              modules[r][c + 1] === 0 &&
-              modules[r][c + 2] === 1 &&
-              modules[r][c + 3] === 1 &&
-              modules[r][c + 4] === 1 &&
-              modules[r][c + 5] === 0 &&
-              modules[r][c + 6] === 1 &&
-              modules[r][c + 7] === 0 &&
-              modules[r][c + 8] === 0 &&
-              modules[r][c + 9] === 0 &&
-              modules[r][c + 10] === 0;
-            var rowMatchB =
-              modules[r][c] === 0 &&
-              modules[r][c + 1] === 0 &&
-              modules[r][c + 2] === 0 &&
-              modules[r][c + 3] === 0 &&
-              modules[r][c + 4] === 1 &&
-              modules[r][c + 5] === 0 &&
-              modules[r][c + 6] === 1 &&
-              modules[r][c + 7] === 1 &&
-              modules[r][c + 8] === 1 &&
-              modules[r][c + 9] === 0 &&
-              modules[r][c + 10] === 1;
-            if (rowMatchA || rowMatchB) {
-              penalty += 40;
-            }
-
-            var colMatchA =
-              modules[c][r] === 1 &&
-              modules[c + 1][r] === 0 &&
-              modules[c + 2][r] === 1 &&
-              modules[c + 3][r] === 1 &&
-              modules[c + 4][r] === 1 &&
-              modules[c + 5][r] === 0 &&
-              modules[c + 6][r] === 1 &&
-              modules[c + 7][r] === 0 &&
-              modules[c + 8][r] === 0 &&
-              modules[c + 9][r] === 0 &&
-              modules[c + 10][r] === 0;
-            var colMatchB =
-              modules[c][r] === 0 &&
-              modules[c + 1][r] === 0 &&
-              modules[c + 2][r] === 0 &&
-              modules[c + 3][r] === 0 &&
-              modules[c + 4][r] === 1 &&
-              modules[c + 5][r] === 0 &&
-              modules[c + 6][r] === 1 &&
-              modules[c + 7][r] === 1 &&
-              modules[c + 8][r] === 1 &&
-              modules[c + 9][r] === 0 &&
-              modules[c + 10][r] === 1;
-            if (colMatchA || colMatchB) {
-              penalty += 40;
-            }
-          }
-        }
-        if (rowRunLen >= 5) {
-          penalty += 3 + (rowRunLen - 5);
-        }
-        if (colRunLen >= 5) {
-          penalty += 3 + (colRunLen - 5);
-        }
-      }
-
-      // N2: 2x2 blocks of same color
-      for (var r2 = 0; r2 < size - 1; r2++) {
-        for (var c2 = 0; c2 < size - 1; c2++) {
-          var v = modules[r2][c2];
-          if (modules[r2][c2 + 1] === v && modules[r2 + 1][c2] === v && modules[r2 + 1][c2 + 1] === v) {
-            penalty += 3;
-          }
-        }
-      }
-
-      // N4: dark module ratio deviation from 50%
-      var totalModules = size * size;
-      var k = Math.floor(Math.abs(darkCount * 100 / totalModules - 50) / 5);
-      penalty += k * 10;
-
-      return penalty;
-    }
-
-    function generateMatrix(text) {
-      var bytes = encodeUtf8Bytes(String(text || ''));
-      var version = selectVersion(bytes.length);
-      var size = 17 + 4 * version;
-      var codewords = buildCodewords(bytes, version);
-
-      var modules = createMatrix(size);
-      var isFn = createMatrix(size);
-      setupFunctionPatterns(modules, isFn, size, version);
-      placeCodewords(modules, isFn, size, codewords);
-
-      var bestMask = 0;
-      var bestPenalty = Infinity;
-      for (var mask = 0; mask < 8; mask++) {
-        applyMask(modules, isFn, size, mask);
-        drawFormatInfo(modules, isFn, size, mask);
-        var score = evaluatePenalty(modules, size);
-        if (score < bestPenalty) {
-          bestPenalty = score;
-          bestMask = mask;
-        }
-        applyMask(modules, isFn, size, mask);
-      }
-
-      applyMask(modules, isFn, size, bestMask);
-      drawFormatInfo(modules, isFn, size, bestMask);
-
-      return {
-        version: version,
-        size: size,
-        mask: bestMask,
-        modules: modules
-      };
-    }
-
-    function buildSvgMarkup(text) {
-      var qr = generateMatrix(text);
-      var quiet = 4;
-      var total = qr.size + quiet * 2;
-      var pathParts = [];
-
-      for (var r = 0; r < qr.size; r++) {
-        var c = 0;
-        while (c < qr.size) {
-          if (qr.modules[r][c] === 1) {
-            var start = c;
-            while (c < qr.size && qr.modules[r][c] === 1) {
-              c++;
-            }
-            var runLen = c - start;
-            pathParts.push('M' + (start + quiet) + ' ' + (r + quiet) + 'h' + runLen + 'v1h-' + runLen + 'z');
-          } else {
-            c++;
-          }
-        }
-      }
-
-      return (
-        '<svg viewBox="0 0 ' + total + ' ' + total + '" ' +
-        'shape-rendering="crispEdges" ' +
-        'xmlns="http://www.w3.org/2000/svg" ' +
-        'aria-hidden="true">' +
-        '<rect width="' + total + '" height="' + total + '" fill="#FFFFFF"/>' +
-        '<path d="' + pathParts.join('') + '" fill="#000000"/>' +
-        '</svg>'
-      );
-    }
-
-    function renderToElement(container, text) {
-      if (!container) {
-        return;
-      }
-      container.innerHTML = buildSvgMarkup(text);
-    }
-
-    return {
-      generateMatrix: generateMatrix,
-      buildSvgMarkup: buildSvgMarkup,
-      renderToElement: renderToElement
-    };
-  })();
-
-  if (typeof window !== 'undefined') {
-    window.ShortBlockerQR = ShortBlockerQR;
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. Navigation & Mobile Drawer + Smooth Scroll
+  // 1. Navigation & Mobile Drawer + Smooth Scroll
   // ---------------------------------------------------------------------------
   function initNavigation() {
     var toggle = document.getElementById('nav-toggle');
@@ -717,7 +102,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Signature Hero Calm Grid (#hero-flow-canvas)
+  // 2. Signature Hero Calm Grid (#hero-flow-canvas)
   // ---------------------------------------------------------------------------
   function initHeroCalmGrid() {
     var hero = document.getElementById('hero');
@@ -964,7 +349,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Scroll Reveal & Animated Counters
+  // 3. Scroll Reveal & Animated Counters
   // ---------------------------------------------------------------------------
   function animateCounter(el, target, suffix) {
     if (!el) {
@@ -1056,7 +441,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 5. FAQ Accordions
+  // 4. FAQ Accordions
   // ---------------------------------------------------------------------------
   function initFaqAccordions() {
     var triggers = document.querySelectorAll('.faq-trigger');
@@ -1095,7 +480,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 6. Live GitHub Releases API Integration & QR Code Binding
+  // 5. Live GitHub Releases API Integration
   // ---------------------------------------------------------------------------
   function readReleaseCache() {
     try {
@@ -1163,7 +548,7 @@
     };
   }
 
-  function applyReleaseInfo(info, currentQrState) {
+  function applyReleaseInfo(info) {
     if (!info) {
       return;
     }
@@ -1172,13 +557,6 @@
       var apkLinks = document.querySelectorAll('[data-apk-download]');
       for (var i = 0; i < apkLinks.length; i++) {
         apkLinks[i].setAttribute('href', info.apkUrl);
-      }
-
-      var qrContainer = document.getElementById('qr-code-container');
-      if (qrContainer && info.apkUrl !== currentQrState.url) {
-        currentQrState.url = info.apkUrl;
-        qrContainer.setAttribute('data-qr-url', info.apkUrl);
-        ShortBlockerQR.renderToElement(qrContainer, info.apkUrl);
       }
     }
 
@@ -1206,21 +584,10 @@
     }
   }
 
-  function initGithubReleaseAndQr() {
-    var qrContainer = document.getElementById('qr-code-container');
-    var initialQrUrl = FALLBACK_APK_URL;
-    if (qrContainer) {
-      var attrUrl = qrContainer.getAttribute('data-qr-url');
-      if (isSafeHttpsUrl(attrUrl)) {
-        initialQrUrl = attrUrl.trim();
-      }
-      ShortBlockerQR.renderToElement(qrContainer, initialQrUrl);
-    }
-
-    var currentQrState = { url: initialQrUrl };
+  function initGithubRelease() {
     var cached = readReleaseCache();
     if (cached) {
-      applyReleaseInfo(cached, currentQrState);
+      applyReleaseInfo(cached);
       return;
     }
 
@@ -1255,7 +622,7 @@
         var info = parseReleasePayload(payload);
         if (info) {
           writeReleaseCache(info);
-          applyReleaseInfo(info, currentQrState);
+          applyReleaseInfo(info);
         }
       })
       .catch(function () {
@@ -1276,7 +643,7 @@
     initHeroCalmGrid();
     initRevealAndCounters();
     initFaqAccordions();
-    initGithubReleaseAndQr();
+    initGithubRelease();
   }
 
   if (typeof document !== 'undefined') {
@@ -1285,9 +652,5 @@
     } else {
       init();
     }
-  }
-
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { ShortBlockerQR: ShortBlockerQR };
   }
 })();

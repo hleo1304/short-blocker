@@ -26,10 +26,11 @@
   <header class="site-header">
     <div class="container nav-inner">
       <a class="brand-link" href="./index.html">
-        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <rect width="64" height="64" rx="16" fill="#000000"/>
-          <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
-          <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+        <svg class="brand-mark" width="26" height="26" viewBox="26 26 56 56" fill="none" aria-hidden="true">
+          <rect x="27.5" y="27.5" width="53" height="53" rx="13" fill="#FFFFFF" stroke="#000000" stroke-width="2.6"/>
+          <path d="M42,40.8L42,38Q42,35.5 44.1,36.85L68.9,52.65Q71.2,54 68.9,55.35L61.4,60.1" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M42,51.2L42,70Q42,72.5 44.1,71.15L55,64.2" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M35.5,39.5L68.5,72.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
         </svg>
         <span>Short Blocker</span>
       </a>
@@ -56,12 +57,12 @@
       <header class="privacy-header">
         <span class="section-eyebrow">Confidentialité</span>
         <h1>Politique de confidentialité</h1>
-        <p class="hero-subtitle">Dernière mise à jour : 2026 - Application Android 8.0+ (API 26+).</p>
+        <p class="hero-subtitle">Dernière mise à jour : 2026 - Compatible Android 8.0 et plus récent.</p>
       </header>
 
       <div class="privacy-callout">
         <p>
-          <strong>Engagement local :</strong> Short Blocker est conçu selon une architecture stricte de protection de la vie privée dès la conception (privacy-by-design) et 100 % locale (local-first). Vos données personnelles ne quittent jamais votre appareil.
+          <strong>Engagement local :</strong> Short Blocker fonctionne à 100 % sur votre téléphone. Aucune donnée personnelle ne quitte jamais votre appareil.
         </p>
       </div>
 
@@ -71,39 +72,39 @@
           <p>Short Blocker ne collecte, ne stocke à distance, ne transmet, ne partage et ne vend aucune donnée personnelle ou statistique d'utilisation :</p>
           <ul>
             <li><strong>0 collecte de données :</strong> aucun compte utilisateur, aucun identifiant publicitaire, aucun historique de navigation ou de visionnage exporté.</li>
-            <li><strong>0 télémétrie ni outil d'analyse :</strong> aucun module de rapport de plantage, aucun SDK de suivi et aucune publicité.</li>
-            <li><strong>0 serveur tiers :</strong> Short Blocker n'exploite aucun serveur backend ni serveur d'analyse.</li>
+            <li><strong>0 suivi ni publicité :</strong> aucun outil de mesure d'audience, aucun envoi de rapport automatique et aucune publicité.</li>
+            <li><strong>0 serveur externe :</strong> Short Blocker n'utilise aucun serveur tiers pour stocker vos informations.</li>
           </ul>
         </section>
 
         <section class="privacy-section">
-          <h2>2. Usage strictement local de <code>AccessibilityService</code></h2>
+          <h2>2. Usage strictement local du service d'accessibilité</h2>
           <p>
-            Short Blocker utilise l'API Android <code>AccessibilityService</code> exclusivement sur votre appareil afin de :
+            Short Blocker utilise le service d'accessibilité Android uniquement sur votre téléphone pour :
           </p>
           <ul>
-            <li>Détecter l'ouverture d'un flux vidéo court (<strong>Instagram Reels</strong>, <strong>YouTube Shorts</strong> ou <strong>TikTok</strong>) ou le lancement d'un jeu bloqué (<strong>Brawl Stars</strong>, <strong>Clash of Clans</strong> ou <strong>Clash Royale</strong>) que vous avez explicitement activé.</li>
-            <li>Vous rediriger immédiatement hors de ce flux (retour vers l'onglet Accueil, action Retour du système ou retour à l'écran d'accueil du téléphone).</li>
+            <li>Repérer l'ouverture d'un flux vidéo court (<strong>Instagram Reels</strong>, <strong>YouTube Shorts</strong> ou <strong>TikTok</strong>) ou le lancement d'un jeu bloqué (<strong>Brawl Stars</strong>, <strong>Clash of Clans</strong> ou <strong>Clash Royale</strong>) que vous avez choisi d'activer.</li>
+            <li>Vous rediriger immédiatement hors de ce flux (retour à l'onglet Accueil de l'application ou à l'écran d'accueil de votre téléphone).</li>
           </ul>
-          <p>Garanties techniques d'exécution :</p>
+          <p>Garanties de confidentialité :</p>
           <ul>
-            <li>Le service restreint dynamiquement <code>packageNames</code> et <code>eventTypes</code> aux seules applications dont l'interrupteur est activé.</li>
-            <li>Les vérifications de nœuds d'interface sont transitoires, effectuées uniquement en mémoire vive (RAM) et recyclées immédiatement : rien n'est journalisé, conservé ou lu depuis vos messages personnels, mots de passe ou applications non liées.</li>
-            <li>Vos préférences d'interrupteurs, routines et minuteurs Pomodoro Focus ainsi que vos statistiques locales sur 7 jours sont stockés uniquement dans les <code>SharedPreferences</code> locales de votre appareil.</li>
-            <li>Le service <code>AccessibilityService</code> n'effectue aucune activité réseau et ne crée ni alarme persistante ni tâche périodique en arrière-plan.</li>
+            <li>Le service écoute uniquement les applications dont vous avez activé l'interrupteur.</li>
+            <li>La détection se fait instantanément en mémoire sans rien enregistrer : Short Blocker ne lit jamais vos messages privés, vos mots de passe, vos applications bancaires ou toute autre application non ciblée.</li>
+            <li>Vos réglages, routines, minuteurs Focus et statistiques sur 7 jours restent stockés uniquement dans la mémoire locale de votre téléphone.</li>
+            <li>Le bloqueur n'accède jamais à Internet et ne lance aucune tâche en arrière-plan.</li>
           </ul>
         </section>
 
         <section class="privacy-section">
-          <h2>3. Usage unique et transparent de la permission <code>INTERNET</code></h2>
+          <h2>3. Usage unique de l'accès Internet</h2>
           <p>
-            Le fichier <code>AndroidManifest.xml</code> déclare <code>android.permission.INTERNET</code> pour un unique objectif transparent :
+            Short Blocker demande l'accès Internet pour une seule et unique raison :
           </p>
           <ul>
-            <li><strong>Vérification de version à la demande à l'ouverture de l'application :</strong> une seule fois au chargement de l'écran principal, l'application exécute une requête <code>GET</code> en lecture seule (délai maximal de 3 secondes) vers GitHub Releases (<code>https://github.com/hleo1304/short-blocker/releases/latest/download/version.json</code>) afin de comparer <code>versionCode</code> avec la version installée.</li>
-            <li><strong>Aucune donnée transmise :</strong> aucun identifiant d'appareil, aucune donnée utilisateur, aucune statistique d'usage et aucun paramètre de requête ne sont envoyés.</li>
-            <li><strong>Aucune tâche réseau en arrière-plan :</strong> aucun <code>WorkManager</code>, aucun <code>JobScheduler</code>, aucune interrogation périodique et zéro consommation de batterie lorsque l'application est fermée.</li>
-            <li><strong>Absence de <code>REQUEST_INSTALL_PACKAGES</code> :</strong> si une mise à jour est disponible, toucher le lien ouvre simplement la page officielle GitHub Releases dans votre navigateur système via <code>Intent.ACTION_VIEW</code>.</li>
+            <li><strong>Vérifier les mises à jour à l'ouverture :</strong> quand vous ouvrez Short Blocker, l'application vérifie brièvement sur GitHub si une version plus récente est disponible.</li>
+            <li><strong>Aucune donnée envoyée :</strong> aucune information sur votre téléphone, votre identité ou votre utilisation n'est transmise lors de cette vérification.</li>
+            <li><strong>Aucune connexion en arrière-plan :</strong> rien ne tourne sur le réseau lorsque l'application est fermée.</li>
+            <li><strong>Aucun téléchargement automatique :</strong> si une mise à jour existe, un simple lien s'affiche pour ouvrir la page GitHub dans votre navigateur habituel.</li>
           </ul>
         </section>
 
@@ -126,10 +127,11 @@
     <div class="container footer-grid">
       <div class="footer-brand">
         <a class="brand-link" href="./index.html">
-          <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <rect width="64" height="64" rx="16" fill="#000000"/>
-            <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
-            <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+          <svg class="brand-mark" width="24" height="24" viewBox="26 26 56 56" fill="none" aria-hidden="true">
+            <rect x="27.5" y="27.5" width="53" height="53" rx="13" fill="#FFFFFF" stroke="#000000" stroke-width="2.6"/>
+            <path d="M42,40.8L42,38Q42,35.5 44.1,36.85L68.9,52.65Q71.2,54 68.9,55.35L61.4,60.1" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M42,51.2L42,70Q42,72.5 44.1,71.15L55,64.2" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M35.5,39.5L68.5,72.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
           </svg>
           <span>Short Blocker</span>
         </a>

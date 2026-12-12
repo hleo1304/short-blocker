@@ -32,10 +32,11 @@
   <header class="site-header">
     <div class="container nav-inner">
       <a class="brand-link" href="./index.html">
-        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <rect width="64" height="64" rx="16" fill="#000000"/>
-          <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
-          <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+        <svg class="brand-mark" width="26" height="26" viewBox="26 26 56 56" fill="none" aria-hidden="true">
+          <rect x="27.5" y="27.5" width="53" height="53" rx="13" fill="#FFFFFF" stroke="#000000" stroke-width="2.6"/>
+          <path d="M42,40.8L42,38Q42,35.5 44.1,36.85L68.9,52.65Q71.2,54 68.9,55.35L61.4,60.1" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M42,51.2L42,70Q42,72.5 44.1,71.15L55,64.2" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M35.5,39.5L68.5,72.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
         </svg>
         <span>Short Blocker</span>
       </a>
@@ -166,9 +167,9 @@
     <section id="fonctionnalites" class="section">
       <div class="container">
         <header class="section-header" data-reveal>
-          <span class="section-eyebrow">Architecture</span>
+          <span class="section-eyebrow">Fonctionnalités</span>
           <h2>Conçu pour couper le bruit, pas votre téléphone.</h2>
-          <p>Une interception précise au niveau de l'interface Android, pensée pour préserver vos usages utiles et votre batterie.</p>
+          <p>Bloque uniquement les formats addictifs, tout en gardant vos applications utiles intactes et votre batterie préservée.</p>
         </header>
 
         <div class="bento-grid">
@@ -196,7 +197,7 @@
                 <span class="bento-metric" data-counter-target="35" data-counter-suffix=" ms">35 ms</span>
               </div>
               <p>
-                Intercepte uniquement les onglets et lecteurs Reels et Shorts avant le lancement du son, sans toucher à vos messages privés, à votre fil d'accueil ni aux vidéos longues. Blocage complet à l'ouverture pour TikTok, Brawl Stars, Clash of Clans et Clash Royale.
+                Coupe uniquement les Reels et les Shorts avant même que le son ne démarre, sans toucher à vos messages privés, à votre fil d'accueil ni aux vidéos longues. Bloque aussi totalement TikTok, Brawl Stars, Clash of Clans et Clash Royale dès l'ouverture.
               </p>
             </div>
           </article>
@@ -215,7 +216,7 @@
                 <span class="bento-metric" data-counter-target="6" data-counter-suffix=" cibles">6 cibles</span>
               </div>
               <p>
-                Suivi réel du temps de session actif pour chaque application et coupure automatique à la seconde près dès que votre limite journalière est atteinte.
+                Définissez une limite par jour pour chaque application : dès que votre temps est écoulé, l'accès se coupe automatiquement.
               </p>
             </div>
           </article>
@@ -282,7 +283,7 @@
                 <span class="bento-metric" data-counter-target="0" data-counter-suffix=" octet">0 octet</span>
               </div>
               <p>
-                Filtrage dynamique strict des <code>packageNames</code> et <code>eventTypes</code> système : une cible désactivée ne génère aucun réveil ni aucun transfert réseau en arrière-plan.
+                L'application ne surveille que les applications que vous avez activées. Si un interrupteur est éteint, le bloqueur reste totalement en veille : aucun calcul inutile et aucune consommation en arrière-plan.
               </p>
             </div>
           </article>
@@ -295,22 +296,24 @@
         <header class="section-header" data-reveal>
           <span class="section-eyebrow">Installation</span>
           <h2>Prêt en trois étapes sur Android 8.0+.</h2>
-          <p>Distribution directe via APK signé sur GitHub Releases, sans compte ni Play Store requis.</p>
+          <p>Téléchargement direct et gratuit en un clic, sans compte à créer ni passage par le Play Store.</p>
         </header>
 
         <div class="install-grid">
           <article class="install-card" data-reveal data-reveal-delay="0">
             <span class="install-step-num">01</span>
             <h3>Télécharger l'APK</h3>
-            <p>Scannez ce QR code depuis l'appareil photo de votre téléphone ou téléchargez directement le paquet signé.</p>
-            <div id="qr-code-container" class="qr-box" data-qr-url="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk" role="img" aria-label="QR code de téléchargement de Short Blocker APK"></div>
+            <p>Scannez ce QR code avec l'appareil photo de votre téléphone ou téléchargez directement le fichier d'installation (APK).</p>
+            <div class="qr-box">
+              <img src="./qr-download.png" alt="QR code de téléchargement de Short Blocker APK" width="160" height="160" loading="lazy">
+            </div>
             <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">Télécharger l'APK</a>
           </article>
 
           <article class="install-card" data-reveal data-reveal-delay="100">
             <span class="install-step-num">02</span>
             <h3>Autoriser les paramètres restreints</h3>
-            <p>Sur Android 13+ et Samsung One UI, Android verrouille par défaut l'accessibilité pour les applications installées hors Play Store.</p>
+            <p>Sur les téléphones Android récents (notamment Samsung), le système verrouille par défaut l'accessibilité pour les applications installées hors Play Store. Il suffit de l'autoriser une seule fois :</p>
             <ol class="install-path" aria-label="Chemin dans les paramètres Android">
               <li class="install-path-step">Paramètres</li>
               <li class="install-path-step">Applications</li>
@@ -339,14 +342,14 @@
       <div class="container">
         <header class="section-header" data-reveal>
           <span class="section-eyebrow">Questions fréquentes</span>
-          <h2>Transparence technique et sécurité.</h2>
-          <p>Tout ce qu'il faut savoir sur le fonctionnement local de l'application avant de l'installer.</p>
+          <h2>Questions fréquentes et sécurité.</h2>
+          <p>Des réponses simples et claires sur la banque, la vie privée et le fonctionnement de l'application.</p>
         </header>
 
         <div class="faq-list">
           <div class="faq-item" data-reveal>
             <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-1">
-              <span>Le service d'accessibilité est-il sûr ?</span>
+              <span>Pourquoi mon application bancaire refuse de s'ouvrir ou affiche une alerte ?</span>
               <span class="faq-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -357,7 +360,13 @@
             <div id="faq-panel-1" class="faq-panel">
               <div class="faq-panel-inner">
                 <p>
-                  Oui. Short Blocker restreint dynamiquement son <code>AccessibilityService</code> aux seuls identifiants de paquets (<code>packageNames</code>) des applications que vous activez. Les nœuds d'interface sont inspectés de façon transitoire en mémoire vive puis immédiatement libérés, sans aucune journalisation ni écriture de contenu personnel.
+                  Par mesure de précaution automatique, certaines applications bancaires bloquent leur ouverture lorsqu'elles détectent un service d'accessibilité actif provenant d'une application installée hors du Google Play Store. C'est une règle générale appliquée par la banque, pas un problème lié à Short Blocker.
+                </p>
+                <p>
+                  Y a-t-il un danger ou un risque ? Non, aucun. Short Blocker ne regarde jamais votre application bancaire, ne lit ni vos codes ni vos écrans, et n'envoie aucune donnée sur Internet. Il n'y a aucun problème caché ni aucun risque pour vos comptes.
+                </p>
+                <p>
+                  Comment accéder à votre banque : ouvrez Short Blocker, appuyez sur le bouton Paramètres tout en haut de l'écran (au niveau de « Service d'accessibilité : Actif »), puis désactivez temporairement l'interrupteur Short Blocker. Vous pourrez alors utiliser votre banque normalement, puis réactiver Short Blocker juste après en un clic.
                 </p>
               </div>
             </div>
@@ -365,7 +374,7 @@
 
           <div class="faq-item" data-reveal>
             <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-2">
-              <span>L'application lit-elle mes applications bancaires ou mes mots de passe ?</span>
+              <span>Le service d'accessibilité est-il sûr ?</span>
               <span class="faq-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -376,7 +385,7 @@
             <div id="faq-panel-2" class="faq-panel">
               <div class="faq-panel-inner">
                 <p>
-                  Jamais. Android n'envoie aucun événement d'accessibilité à Short Blocker lorsque vous utilisez une application non ciblée (banque, messagerie chiffrée, gestionnaire de mots de passe). De plus, pour les jeux ciblés, le service écoute uniquement <code>TYPE_WINDOW_STATE_CHANGED</code> sans jamais lire l'arborescence de l'écran.
+                  Oui. Short Blocker ne surveille que les applications que vous choisissez d'activer (Instagram, YouTube, TikTok ou vos jeux). Tout fonctionne directement sur votre téléphone, en temps réel, sans jamais enregistrer votre activité ni conserver de contenu personnel.
                 </p>
               </div>
             </div>
@@ -384,7 +393,7 @@
 
           <div class="faq-item" data-reveal>
             <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-3">
-              <span>Pourquoi distribuer l'APK sur GitHub plutôt que sur le Play Store ?</span>
+              <span>L'application lit-elle mes messages, mes mots de passe ou ma banque ?</span>
               <span class="faq-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -395,7 +404,7 @@
             <div id="faq-panel-3" class="faq-panel">
               <div class="faq-panel-inner">
                 <p>
-                  Chaque version de Short Blocker est compilée et signée de manière reproductible par GitHub Actions depuis le code source public. L'installation directe via APK garantit une version légère sans compte développeur imposant ni traceur commercial.
+                  Jamais. Android n'envoie aucune information à Short Blocker lorsque vous utilisez une autre application (banque, WhatsApp, SMS, gestionnaire de mots de passe). Et pour les jeux que vous bloquez, Short Blocker détecte simplement que le jeu vient de s'ouvrir pour vous ramener à l'écran d'accueil, sans jamais lire ce qui s'affiche à l'écran.
                 </p>
               </div>
             </div>
@@ -403,7 +412,7 @@
 
           <div class="faq-item" data-reveal>
             <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-4">
-              <span>À quoi sert la permission INTERNET ?</span>
+              <span>Pourquoi télécharger l'application ici plutôt que sur le Play Store ?</span>
               <span class="faq-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -414,7 +423,7 @@
             <div id="faq-panel-4" class="faq-panel">
               <div class="faq-panel-inner">
                 <p>
-                  <code>android.permission.INTERNET</code> sert exclusivement à effectuer une requête <code>GET</code> en lecture seule (délai de 3 secondes) vers <code>version.json</code> sur GitHub Releases lorsque vous ouvrez l'application, afin de signaler si une mise à jour est disponible. Aucune donnée personnelle ni télémétrie n'est transmise, et la permission <code>REQUEST_INSTALL_PACKAGES</code> n'est pas demandée.
+                  Short Blocker est un projet étudiant indépendant, 100 % gratuit et sans publicité. Le proposer directement sur GitHub permet de le distribuer librement, sans traceur commercial et avec un code source public que tout le monde peut consulter.
                 </p>
               </div>
             </div>
@@ -422,7 +431,7 @@
 
           <div class="faq-item" data-reveal>
             <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-5">
-              <span>Quel est l'impact sur la batterie et l'arrière-plan ?</span>
+              <span>Pourquoi l'application demande-t-elle l'accès à Internet ?</span>
               <span class="faq-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -433,7 +442,7 @@
             <div id="faq-panel-5" class="faq-panel">
               <div class="faq-panel-inner">
                 <p>
-                  Quasi nul. Il n'y a ni <code>WorkManager</code>, ni <code>JobScheduler</code>, ni tâche réseau en arrière-plan, ni minuterie persistante pour les routines Focus. Lorsque tous les interrupteurs sont coupés, le service bascule sur un paquet sentinelle inactif pour ne déclencher aucun événement Binder.
+                  Uniquement pour vérifier si une nouvelle version de Short Blocker est disponible lorsque vous ouvrez l'application. Si une mise à jour existe, un discret lien s'affiche pour la télécharger vous-même. Aucune donnée personnelle ni statistique d'utilisation n'est jamais envoyée.
                 </p>
               </div>
             </div>
@@ -441,7 +450,7 @@
 
           <div class="faq-item" data-reveal>
             <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-6">
-              <span>L'application est-elle compatible avec Samsung One UI et Android 8.0+ ?</span>
+              <span>Est-ce que ça consomme de la batterie ?</span>
               <span class="faq-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -452,7 +461,26 @@
             <div id="faq-panel-6" class="faq-panel">
               <div class="faq-panel-inner">
                 <p>
-                  Oui. Short Blocker fonctionne à partir d'Android 8.0 (API 26) jusqu'aux versions récentes (targetSdk 35), inclut une icône adaptative monochrome compatible avec Samsung One UI, et gère le déverrouillage des paramètres restreints introduit depuis Android 13.
+                  Pratiquement pas. L'application ne lance aucune tâche lourde ni aucune connexion Internet en arrière-plan. Quand vous n'utilisez pas une application bloquée (ou quand tous les interrupteurs sont éteints), Short Blocker reste complètement au repos.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-7">
+              <span>Est-ce compatible avec mon téléphone Android (Samsung, Pixel, Xiaomi...) ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-7" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  Oui. Short Blocker fonctionne sur la grande majorité des téléphones Android (à partir d'Android 8.0), y compris les modèles Samsung récents (One UI). Sur Android 13 et plus récent, il suffit de suivre l'étape 2 du guide d'installation ci-dessus pour autoriser les paramètres restreints.
                 </p>
               </div>
             </div>
@@ -466,10 +494,11 @@
     <div class="container footer-grid">
       <div class="footer-brand">
         <a class="brand-link" href="./index.html">
-          <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <rect width="64" height="64" rx="16" fill="#000000"/>
-            <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
-            <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+          <svg class="brand-mark" width="24" height="24" viewBox="26 26 56 56" fill="none" aria-hidden="true">
+            <rect x="27.5" y="27.5" width="53" height="53" rx="13" fill="#FFFFFF" stroke="#000000" stroke-width="2.6"/>
+            <path d="M42,40.8L42,38Q42,35.5 44.1,36.85L68.9,52.65Q71.2,54 68.9,55.35L61.4,60.1" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M42,51.2L42,70Q42,72.5 44.1,71.15L55,64.2" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M35.5,39.5L68.5,72.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
           </svg>
           <span>Short Blocker</span>
         </a>
