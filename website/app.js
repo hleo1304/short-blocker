@@ -9,7 +9,7 @@
   var GITHUB_RELEASES_LIST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases?per_page=30';
   var GITHUB_RELEASE_LATEST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases/latest';
   var FALLBACK_APK_URL = 'https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk';
-  var RELEASE_CACHE_KEY = 'sb_release_cache_v3';
+  var RELEASE_CACHE_KEY = 'sb_release_cache_v4';
   var RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
   var FETCH_TIMEOUT_MS = 5000;
   const MIN_DISPLAY_DOWNLOADS = 25;
@@ -795,17 +795,18 @@
       return;
     }
 
-    fetchJsonWithTimeout(GITHUB_RELEASES_LIST_API)
+    fetchJsonWithTimeout(GITHUB_RELEASE_LATEST_API)
       .then(function (payload) {
-        var info = parseReleasesListPayload(payload);
+        var info = parseReleasePayload(payload);
         if (!info) {
-          throw new Error('Unusable releases list payload');
+          throw new Error('Unusable latest release payload');
         }
+        info.apkUrl = FALLBACK_APK_URL;
         return info;
       })
       .catch(function () {
-        return fetchJsonWithTimeout(GITHUB_RELEASE_LATEST_API).then(function (payload) {
-          return parseReleasePayload(payload);
+        return fetchJsonWithTimeout(GITHUB_RELEASES_LIST_API).then(function (payload) {
+          return parseReleasesListPayload(payload);
         });
       })
       .then(function (info) {
