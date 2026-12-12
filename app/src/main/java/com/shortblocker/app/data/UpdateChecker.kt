@@ -8,7 +8,10 @@ import java.net.URL
 
 sealed interface UpdateStatus {
     data object UpToDate : UpdateStatus
-    data class UpdateAvailable(val versionName: String) : UpdateStatus
+    data class UpdateAvailable(
+        val versionName: String,
+        val versionCode: Int = 0
+    ) : UpdateStatus
     data object Unknown : UpdateStatus
 }
 
@@ -96,7 +99,10 @@ object UpdateChecker {
     ): UpdateStatus {
         if (remote == null) return UpdateStatus.Unknown
         return if (remote.versionCode > currentVersionCode) {
-            UpdateStatus.UpdateAvailable(remote.versionName)
+            UpdateStatus.UpdateAvailable(
+                versionName = remote.versionName,
+                versionCode = remote.versionCode
+            )
         } else {
             UpdateStatus.UpToDate
         }

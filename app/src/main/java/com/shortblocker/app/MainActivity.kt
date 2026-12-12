@@ -1,17 +1,21 @@
 package com.shortblocker.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -73,6 +77,7 @@ import com.shortblocker.app.data.DailyQuotaPreferences
 import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.FocusSchedulePreferences
 import com.shortblocker.app.data.UpdateChecker
+import com.shortblocker.app.data.UpdateNotificationManager
 import com.shortblocker.app.data.UpdateStatus
 import com.shortblocker.app.service.AccessibilityServiceUtils
 import com.shortblocker.app.service.ShortBlockerAccessibilityService
@@ -205,7 +210,21 @@ private fun ShortBlockerScreen(
     var selectedPomodoroMinutes by remember { mutableIntStateOf(25) }
     var updateStatus by remember { mutableStateOf<UpdateStatus>(UpdateStatus.Unknown) }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // Silent no-op: in-app update banner continues working if denied
+    }
+
     LaunchedEffect(Unit) {
+        UpdateNotificationManager.schedulePeriodicCheck(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !preferences.hasRequestedNotificationPermission() &&
+            !UpdateNotificationManager.hasNotificationPermission(context)
+        ) {
+            preferences.setNotificationPermissionRequested(true)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         updateStatus = UpdateChecker.checkForUpdate(BuildConfig.VERSION_CODE)
     }
 

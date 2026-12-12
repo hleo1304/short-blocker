@@ -20,6 +20,10 @@
     <string name="update_dialog_download">Télécharger</string>
     <string name="version_up_to_date_format">v%1$s - À jour</string>
     <string name="version_offline_format">v%1$s</string>
+    <string name="notification_channel_updates_name">Mises à jour</string>
+    <string name="notification_channel_updates_description">Notifications discrètes lorsqu\'une nouvelle version de Short Blocker est disponible.</string>
+    <string name="notification_update_title">Mise à jour disponible</string>
+    <string name="notification_update_body_format">Short Blocker v%1$s est disponible. Touchez pour ouvrir l\'application.</string>
     <string name="restricted_help_toggle">Bouton grisé ? Voir l\'aide</string>
     <string name="restricted_help_hide">Masquer l\'aide</string>
     <string name="restricted_help_steps">Sur Android 13+, un APK téléchargé est bloqué par défaut :\n1. Appuyez une fois sur Short Blocker dans Accessibilité\n2. Ouvrez la fiche de l\'app ci-dessous\n3. Menu (3 points) en haut à droite &gt; Autoriser les paramètres restreints\n4. Revenez activer le service</string>

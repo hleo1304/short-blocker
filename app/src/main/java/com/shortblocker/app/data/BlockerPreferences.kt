@@ -49,6 +49,23 @@ class BlockerPreferences internal constructor(
         return if (defaultLocale.language.equals(LANG_FR, ignoreCase = true)) LANG_FR else LANG_EN
     }
 
+    fun getLastNotifiedUpdateVersionCode(): Int =
+        store.getInt(KEY_LAST_NOTIFIED_UPDATE_VERSION_CODE, 0).coerceAtLeast(0)
+
+    fun setLastNotifiedUpdateVersionCode(versionCode: Int) {
+        if (versionCode <= 0) return
+        store.edit {
+            putInt(KEY_LAST_NOTIFIED_UPDATE_VERSION_CODE, versionCode)
+        }
+    }
+
+    fun hasRequestedNotificationPermission(): Boolean =
+        getBooleanPref(KEY_NOTIFICATION_PERMISSION_REQUESTED, false)
+
+    fun setNotificationPermissionRequested(requested: Boolean) {
+        putBooleanPref(KEY_NOTIFICATION_PERMISSION_REQUESTED, requested)
+    }
+
     fun isInstagramReelsBlocked(): Boolean =
         getBooleanPref(KEY_BLOCK_INSTAGRAM_REELS, DEFAULT_ENABLED)
 
@@ -151,6 +168,8 @@ class BlockerPreferences internal constructor(
         const val PREFS_NAME = "short_blocker_prefs"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_APP_LANGUAGE = "app_language"
+        const val KEY_LAST_NOTIFIED_UPDATE_VERSION_CODE = "last_notified_update_version_code"
+        const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
         const val LANG_FR = "fr"
         const val LANG_EN = "en"
         const val KEY_BLOCK_INSTAGRAM_REELS = "block_instagram_reels"

@@ -116,7 +116,9 @@ app/src/main/java/com/shortblocker/app/
 │   ├── BlockerStatsPreferences.kt           # 7-day rolling local stats (Blocks, Time, Scrolls) & pruning
 │   ├── DailyQuotaPreferences.kt             # Per-app daily time limits & consumed seconds tracking
 │   ├── FocusSchedulePreferences.kt          # Pomodoro timer, multi-app routines & block evaluation engine
-│   └── UpdateChecker.kt                     # On-demand GitHub Releases version.json check (3 s timeout)
+│   ├── UpdateChecker.kt                     # GitHub Releases version.json check (3 s timeout)
+│   ├── UpdateCheckWorker.kt                 # Periodic 12 h WorkManager update check (network-constrained)
+│   └── UpdateNotificationManager.kt         # Discreet local bilingual update notifications & anti-spam deduplication
 ├── service/
 │   ├── AccessibilityServiceUtils.kt         # Service status check & system Settings intents
 │   ├── BlockerSelectors.kt                  # Target packages, Reels/Shorts view IDs, event masks & cooldowns
@@ -186,7 +188,7 @@ To enable GitHub Pages on a fork or fresh repository:
 ## Legal, Privacy & Trademarks
 
 - **Copyright & License**: Copyright 2026 **hleo1304**. All Rights Reserved. See [`LICENSE`](LICENSE). Source code is visible for inspection and the APK is provided strictly for personal, non-commercial use. Redistribution or commercial use without prior written consent is prohibited.
-- **Privacy**: Short Blocker operates 100% locally with zero data collection, zero telemetry, zero analytics SDKs, and zero background network activity (`INTERNET` is declared solely for the on-demand `version.json` check in `UpdateChecker.kt` on app launch). See [`PRIVACY.md`](PRIVACY.md) or the online [Privacy Policy](https://hleo1304.github.io/short-blocker/privacy.html) ([Website](https://hleo1304.github.io/short-blocker/)).
+- **Privacy**: Short Blocker operates 100% locally with zero data collection, zero telemetry, and zero analytics SDKs (`INTERNET` is declared solely for read-only `version.json` checks on launch and every 12 h via WorkManager when connected, with optional local `POST_NOTIFICATIONS` once per new release). See [`PRIVACY.md`](PRIVACY.md) or the online [Privacy Policy](https://hleo1304.github.io/short-blocker/privacy.html) ([Website](https://hleo1304.github.io/short-blocker/)).
 - **Third-Party Notices**: Open-source libraries used in this project (Kotlin, Jetpack Compose, AndroidX, Material 3, JUnit) are listed with their versions and licenses in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Trademarks & Non-Affiliation**: Short Blocker is an independent project and is **not affiliated with, endorsed by, sponsored by, or connected to**:
   - **Meta Platforms, Inc.** (Instagram, Reels),

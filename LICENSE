@@ -1,8 +1,8 @@
 Copyright (c) 2026 hleo1304. All Rights Reserved.
 
-PROPRIETARY LICENSE — VIEW & PERSONAL USE ONLY
+PROPRIETARY LICENSE - VIEW & PERSONAL USE ONLY
 
-This software, its source code, compiled binaries (APK), assets, and
+This software, its source code, compiled binaries (APK, AAB), assets, and
 associated documentation ("Software") are the exclusive intellectual property
 of hleo1304.
 
@@ -11,8 +11,9 @@ of hleo1304.
    right solely to:
    - View and inspect the source code published in this repository for
      educational, audit, or personal review purposes; and
-   - Download and install the official APK on your personal Android device(s)
-     for strictly personal, non-commercial use.
+   - Download and install the official release (via Google Play or official
+     APK) on your personal Android device(s) for strictly personal,
+     non-commercial use.
 
 2. Prohibited Uses
    Without the prior express written permission of the copyright holder
@@ -20,7 +21,8 @@ of hleo1304.
    - Copy, modify, adapt, translate, or create derivative works from the
      Software for distribution;
    - Redistribute, republish, sublicense, mirror, or share the source code
-     or APK (in whole or in part) on any platform, app store, or website;
+     or compiled binaries (APK, AAB), in whole or in part, on any platform,
+     app store, or website;
    - Use the Software, in whole or in part, for any commercial purpose or
      within any commercial product or service.
 
@@ -32,3 +34,11 @@ of hleo1304.
    WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF,
    OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
    SOFTWARE.
+
+4. Trademarks & Non-Affiliation
+   Short Blocker is an independent project and is not affiliated with,
+   endorsed by, sponsored by, or connected to Meta Platforms, Inc.
+   (Instagram, Reels), Google LLC (YouTube, YouTube Shorts, Android),
+   ByteDance Ltd. (TikTok), or Supercell Oy (Brawl Stars, Clash of Clans,
+   Clash Royale). All third-party product names and trademarks remain the
+   property of their respective owners.

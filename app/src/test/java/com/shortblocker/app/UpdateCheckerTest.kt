@@ -45,7 +45,7 @@ class UpdateCheckerTest {
         val remote = RemoteVersionInfo(versionCode = 12, versionName = "1.0.12")
 
         assertEquals(
-            UpdateStatus.UpdateAvailable("1.0.12"),
+            UpdateStatus.UpdateAvailable(versionName = "1.0.12", versionCode = 12),
             UpdateChecker.evaluateUpdate(currentVersionCode = 11, remote = remote)
         )
         assertEquals(

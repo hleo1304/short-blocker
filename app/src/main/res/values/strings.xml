@@ -20,6 +20,10 @@
     <string name="update_dialog_download">Download</string>
     <string name="version_up_to_date_format">v%1$s - Up to date</string>
     <string name="version_offline_format">v%1$s</string>
+    <string name="notification_channel_updates_name">Updates</string>
+    <string name="notification_channel_updates_description">Discreet notifications when a new version of Short Blocker is available.</string>
+    <string name="notification_update_title">Update available</string>
+    <string name="notification_update_body_format">Short Blocker v%1$s is available. Tap to open the app.</string>
     <string name="restricted_help_toggle">Button greyed out? View help</string>
     <string name="restricted_help_hide">Hide help</string>
     <string name="restricted_help_steps">On Android 13+, sideloaded APKs are restricted by default:\n1. Tap Short Blocker once in Accessibility\n2. Open App info below\n3. Top-right menu (3 dots) &gt; Allow restricted settings\n4. Return here to enable the service</string>
