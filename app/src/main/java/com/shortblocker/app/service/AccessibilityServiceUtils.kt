@@ -49,7 +49,7 @@ object AccessibilityServiceUtils {
             val fallback = Intent(Settings.ACTION_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(fallback)
+            runCatching { context.startActivity(fallback) }
         }
     }
 
@@ -64,7 +64,7 @@ object AccessibilityServiceUtils {
             val fallback = Intent(Settings.ACTION_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(fallback)
+            runCatching { context.startActivity(fallback) }
         }
     }
 }

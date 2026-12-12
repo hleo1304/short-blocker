@@ -2,10 +2,15 @@ package com.shortblocker.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.shortblocker.app.R
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
@@ -116,12 +121,34 @@ data class TargetCardDisplayState(
     val isSwitchEnabled: Boolean,
     val isLocked: Boolean,
     val statusKind: TargetCardStatusKind,
-    val subtitle: String?
+    val subtitle: String?,
+    val remainingMs: Long? = null,
+    val nextLockDateTime: LocalDateTime? = null
+)
+
+data class ElapsedTimeSlice(
+    val date: LocalDate,
+    val hourOfDay: Int,
+    val seconds: Int
 )
 
 object FocusScheduleEngine {
 
-    private const val SECONDS_PER_DAY = 86_400
+    private const val MILLIS_PER_DAY = 86_400_000L
+    private const val MAX_TIME_SPLIT_SEGMENTS = 48
+
+    private val WEEKDAYS_SET: Set<DayOfWeek> = setOf(
+        DayOfWeek.MONDAY,
+        DayOfWeek.TUESDAY,
+        DayOfWeek.WEDNESDAY,
+        DayOfWeek.THURSDAY,
+        DayOfWeek.FRIDAY
+    )
+
+    private val WEEKEND_SET: Set<DayOfWeek> = setOf(
+        DayOfWeek.SATURDAY,
+        DayOfWeek.SUNDAY
+    )
 
     fun isTimeInSlot(minuteOfDay: Int, slot: TimeSlot): Boolean {
         if (!slot.isValid() || minuteOfDay !in 0 until TimeSlot.MINUTES_PER_DAY) return false
@@ -135,16 +162,16 @@ object FocusScheduleEngine {
     fun remainingMsInSlot(nowTime: LocalTime, slot: TimeSlot): Long? {
         val nowMinute = nowTime.hour * 60 + nowTime.minute
         if (!isTimeInSlot(nowMinute, slot)) return null
-        val nowSec = nowTime.toSecondOfDay()
-        val endSec = slot.endMinuteOfDay * 60
-        val remainingSec = if (slot.startMinuteOfDay < slot.endMinuteOfDay) {
-            endSec - nowSec
+        val nowMsOfDay = nowTime.toNanoOfDay() / 1_000_000L
+        val endMsOfDay = slot.endMinuteOfDay * 60_000L
+        val remainingMs = if (slot.startMinuteOfDay < slot.endMinuteOfDay) {
+            endMsOfDay - nowMsOfDay
         } else if (nowMinute >= slot.startMinuteOfDay) {
-            (SECONDS_PER_DAY - nowSec) + endSec
+            (MILLIS_PER_DAY - nowMsOfDay) + endMsOfDay
         } else {
-            endSec - nowSec
+            endMsOfDay - nowMsOfDay
         }
-        return (remainingSec * 1_000L).coerceAtLeast(1_000L)
+        return remainingMs.coerceAtLeast(1L)
     }
 
     fun isRoutineActive(routine: Routine, nowDateTime: LocalDateTime): Boolean {
@@ -166,15 +193,15 @@ object FocusScheduleEngine {
 
     fun remainingMsInRoutine(routine: Routine, nowDateTime: LocalDateTime): Long? {
         if (!isRoutineActive(routine, nowDateTime)) return null
-        val nowSec = nowDateTime.toLocalTime().toSecondOfDay()
-        val endSec = routine.endMinuteOfDay * 60
+        val nowMsOfDay = nowDateTime.toLocalTime().toNanoOfDay() / 1_000_000L
+        val endMsOfDay = routine.endMinuteOfDay * 60_000L
         val nowMinute = nowDateTime.hour * 60 + nowDateTime.minute
-        val remainingSec = if (routine.crossesMidnight && nowMinute >= routine.startMinuteOfDay) {
-            (SECONDS_PER_DAY - nowSec) + endSec
+        val remainingMs = if (routine.crossesMidnight && nowMinute >= routine.startMinuteOfDay) {
+            (MILLIS_PER_DAY - nowMsOfDay) + endMsOfDay
         } else {
-            endSec - nowSec
+            endMsOfDay - nowMsOfDay
         }
-        return (remainingSec * 1_000L).coerceAtLeast(1_000L)
+        return remainingMs.coerceAtLeast(1L)
     }
 
     fun findNextLockTime(
@@ -183,14 +210,22 @@ object FocusScheduleEngine {
         nowDateTime: LocalDateTime = LocalDateTime.now()
     ): LocalDateTime? {
         val matching = routines.filter { it.enabled && it.isValid() && target in it.targets }
-        if (matching.isEmpty()) return null
+        return findEarliestRoutineStart(matching, nowDateTime)
+    }
+
+    private fun findEarliestRoutineStart(
+        routines: List<Routine>,
+        nowDateTime: LocalDateTime
+    ): LocalDateTime? {
+        if (routines.isEmpty()) return null
 
         val today = nowDateTime.toLocalDate()
         var earliest: LocalDateTime? = null
         for (dayOffset in 0L..7L) {
             val candidateDate = today.plusDays(dayOffset)
             val dayOfWeek = candidateDate.dayOfWeek
-            for (routine in matching) {
+            for (routine in routines) {
+                if (!routine.enabled || !routine.isValid()) continue
                 if (dayOfWeek !in routine.daysOfWeek) continue
                 val candidateStart = LocalDateTime.of(
                     candidateDate,
@@ -202,6 +237,7 @@ object FocusScheduleEngine {
                     }
                 }
             }
+            if (earliest != null) break
         }
         return earliest
     }
@@ -288,21 +324,29 @@ object FocusScheduleEngine {
 
         if (decision.isBlocked) {
             return when (decision.reason) {
-                BlockReasonType.POMODORO -> TargetCardDisplayState(
-                    isChecked = true,
-                    isSwitchEnabled = false,
-                    isLocked = true,
-                    statusKind = TargetCardStatusKind.LOCKED_POMODORO,
-                    subtitle = "Déblocage dans ${formatRemainingDuration(decision.remainingMs ?: 1_000L)}"
-                )
+                BlockReasonType.POMODORO -> {
+                    val rem = decision.remainingMs ?: 1_000L
+                    TargetCardDisplayState(
+                        isChecked = true,
+                        isSwitchEnabled = false,
+                        isLocked = true,
+                        statusKind = TargetCardStatusKind.LOCKED_POMODORO,
+                        subtitle = "Déblocage dans ${formatRemainingDuration(rem)}",
+                        remainingMs = rem
+                    )
+                }
 
-                BlockReasonType.ROUTINE -> TargetCardDisplayState(
-                    isChecked = true,
-                    isSwitchEnabled = false,
-                    isLocked = true,
-                    statusKind = TargetCardStatusKind.LOCKED_ROUTINE,
-                    subtitle = "Déblocage dans ${formatRemainingDuration(decision.remainingMs ?: 1_000L)}"
-                )
+                BlockReasonType.ROUTINE -> {
+                    val rem = decision.remainingMs ?: 1_000L
+                    TargetCardDisplayState(
+                        isChecked = true,
+                        isSwitchEnabled = false,
+                        isLocked = true,
+                        statusKind = TargetCardStatusKind.LOCKED_ROUTINE,
+                        subtitle = "Déblocage dans ${formatRemainingDuration(rem)}",
+                        remainingMs = rem
+                    )
+                }
 
                 BlockReasonType.QUOTA_EXHAUSTED -> TargetCardDisplayState(
                     isChecked = true,
@@ -328,7 +372,8 @@ object FocusScheduleEngine {
                 isSwitchEnabled = true,
                 isLocked = false,
                 statusKind = TargetCardStatusKind.OFF_QUOTA_REMAINING,
-                subtitle = "Il reste ${formatQuotaRemaining(remainingQuotaMs)}"
+                subtitle = "Il reste ${formatQuotaRemaining(remainingQuotaMs)}",
+                remainingMs = remainingQuotaMs
             )
         }
 
@@ -339,7 +384,8 @@ object FocusScheduleEngine {
                 isSwitchEnabled = true,
                 isLocked = false,
                 statusKind = TargetCardStatusKind.OFF_NEXT_LOCK,
-                subtitle = formatNextLockSubtitle(nextLock, nowDateTime)
+                subtitle = formatNextLockSubtitle(nextLock, nowDateTime),
+                nextLockDateTime = nextLock
             )
         }
 
@@ -381,18 +427,16 @@ object FocusScheduleEngine {
                 if (activeRem <= 60_000L) {
                     consider(minOf(1_000L, activeRem))
                 } else {
-                    consider(minOf(millisToNextMinute.coerceAtLeast(1_000L), activeRem))
+                    consider(minOf(millisToNextMinute.coerceAtLeast(1L), activeRem))
                 }
             }
         }
 
-        for (target in BlockTarget.entries) {
-            val nextLock = findNextLockTime(target, routines, nowDateTime)
-            if (nextLock != null) {
-                val untilStartMs = Duration.between(nowDateTime, nextLock).toMillis()
-                if (untilStartMs > 0L) {
-                    consider(untilStartMs)
-                }
+        val nextLock = findEarliestRoutineStart(routines, nowDateTime)
+        if (nextLock != null) {
+            val untilStartMs = Duration.between(nowDateTime, nextLock).toMillis()
+            if (untilStartMs > 0L) {
+                consider(untilStartMs)
             }
         }
 
@@ -405,6 +449,40 @@ object FocusScheduleEngine {
         }
 
         return bestDelayMs
+    }
+
+    fun formatTargetCardSubtitle(
+        context: Context,
+        cardState: TargetCardDisplayState,
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): String? = when (cardState.statusKind) {
+        TargetCardStatusKind.LOCKED_POMODORO,
+        TargetCardStatusKind.LOCKED_ROUTINE -> {
+            val rem = cardState.remainingMs ?: 1_000L
+            context.getString(
+                R.string.blocker_subtitle_unlock_in_format,
+                formatRemainingDuration(context, rem)
+            )
+        }
+
+        TargetCardStatusKind.LOCKED_QUOTA ->
+            context.getString(R.string.blocker_subtitle_quota_exhausted)
+
+        TargetCardStatusKind.OFF_QUOTA_REMAINING -> {
+            val rem = cardState.remainingMs ?: 0L
+            context.getString(
+                R.string.blocker_subtitle_quota_remaining_format,
+                formatQuotaRemaining(context, rem)
+            )
+        }
+
+        TargetCardStatusKind.OFF_NEXT_LOCK -> {
+            val nextLock = cardState.nextLockDateTime ?: return null
+            formatNextLockSubtitle(context, nextLock, nowDateTime)
+        }
+
+        TargetCardStatusKind.MANUAL_ON,
+        TargetCardStatusKind.OFF_IDLE -> null
     }
 
     fun formatRemainingDuration(remainingMs: Long): String {
@@ -422,9 +500,33 @@ object FocusScheduleEngine {
         }
     }
 
+    fun formatRemainingDuration(context: Context, remainingMs: Long): String {
+        if (remainingMs < 60_000L) {
+            val secs = ((remainingMs.coerceAtLeast(1L) + 999L) / 1_000L).coerceIn(1L, 59L)
+            return context.getString(R.string.duration_seconds_format, secs.toInt())
+        }
+        val totalMinutes = remainingMs / 60_000L
+        val hours = totalMinutes / 60L
+        val mins = totalMinutes % 60L
+        return when {
+            hours == 0L -> context.getString(R.string.duration_minutes_format, mins.toInt())
+            mins == 0L -> context.getString(R.string.duration_hours_format, hours.toInt())
+            else -> context.getString(
+                R.string.duration_hours_minutes_format,
+                hours.toInt(),
+                mins.toInt()
+            )
+        }
+    }
+
     fun formatQuotaRemaining(remainingMs: Long): String {
         if (remainingMs <= 0L) return "0 min"
         return formatRemainingDuration(remainingMs)
+    }
+
+    fun formatQuotaRemaining(context: Context, remainingMs: Long): String {
+        if (remainingMs <= 0L) return context.getString(R.string.duration_zero_min)
+        return formatRemainingDuration(context, remainingMs)
     }
 
     fun formatNextLockSubtitle(nextLock: LocalDateTime, nowDateTime: LocalDateTime): String {
@@ -441,21 +543,50 @@ object FocusScheduleEngine {
         }
     }
 
+    fun formatNextLockSubtitle(
+        context: Context,
+        nextLock: LocalDateTime,
+        nowDateTime: LocalDateTime
+    ): String {
+        val diffMs = Duration.between(nowDateTime, nextLock).toMillis()
+        return if (diffMs <= 24L * 3_600_000L) {
+            context.getString(
+                R.string.blocker_subtitle_next_lock_time_format,
+                nextLock.hour,
+                nextLock.minute
+            )
+        } else {
+            context.getString(
+                R.string.blocker_subtitle_next_lock_day_time_format,
+                BlockerStatsCalculator.dayShort(context, nextLock.dayOfWeek),
+                nextLock.hour,
+                nextLock.minute
+            )
+        }
+    }
+
     fun formatDaysSummary(days: Set<DayOfWeek>): String {
         if (days.size == DayOfWeek.entries.size) return "Tous les jours"
-        val weekdays = setOf(
-            DayOfWeek.MONDAY,
-            DayOfWeek.TUESDAY,
-            DayOfWeek.WEDNESDAY,
-            DayOfWeek.THURSDAY,
-            DayOfWeek.FRIDAY
-        )
-        if (days == weekdays) return "Lun - Ven"
-        val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
-        if (days == weekend) return "Week-end"
+        if (days == WEEKDAYS_SET) return "Lun - Ven"
+        if (days == WEEKEND_SET) return "Week-end"
         return DayOfWeek.entries
             .filter { it in days }
             .joinToString(", ") { BlockerStatsCalculator.frenchDayShort(it) }
+    }
+
+    fun formatDaysSummary(context: Context, days: Set<DayOfWeek>): String {
+        if (days.size == DayOfWeek.entries.size) {
+            return context.getString(R.string.focus_days_all)
+        }
+        if (days == WEEKDAYS_SET) {
+            return context.getString(R.string.focus_days_weekdays_range)
+        }
+        if (days == WEEKEND_SET) {
+            return context.getString(R.string.focus_days_weekend)
+        }
+        return DayOfWeek.entries
+            .filter { it in days }
+            .joinToString(", ") { BlockerStatsCalculator.dayShort(context, it) }
     }
 
     fun formatBlockToastMessage(targetLabel: String, decision: ActiveBlockDecision): String {
@@ -470,6 +601,26 @@ object FocusScheduleEngine {
         }
     }
 
+    fun formatBlockToastMessage(
+        context: Context,
+        targetLabel: String,
+        decision: ActiveBlockDecision
+    ): String {
+        if (decision.reason == BlockReasonType.QUOTA_EXHAUSTED) {
+            return context.getString(R.string.blocker_toast_quota_exhausted_format, targetLabel)
+        }
+        val rem = decision.remainingMs
+        return if (rem != null) {
+            context.getString(
+                R.string.blocker_toast_active_until_format,
+                targetLabel,
+                formatRemainingDuration(context, rem)
+            )
+        } else {
+            context.getString(R.string.blocker_toast_active_format, targetLabel)
+        }
+    }
+
     fun formatPomodoroCountdown(remainingMs: Long): String {
         val totalSecs = (remainingMs.coerceAtLeast(0L) + 999L) / 1_000L
         val hours = totalSecs / 3_600L
@@ -480,6 +631,76 @@ object FocusScheduleEngine {
         } else {
             "%02d:%02d".format(Locale.ROOT, mins, secs)
         }
+    }
+
+    /**
+     * Splits a monotonic [totalSeconds] interval ending at wall-clock [endEpochMs]
+     * across hour and midnight boundaries so each slice stays in a single date and hour.
+     */
+    fun splitElapsedSecondsAcrossBoundaries(
+        endEpochMs: Long,
+        totalSeconds: Int,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): List<ElapsedTimeSlice> {
+        if (totalSeconds <= 0) return emptyList()
+        val totalMs = totalSeconds.toLong() * 1_000L
+        val startEpochMs = endEpochMs - totalMs
+        val slices = ArrayList<ElapsedTimeSlice>(2)
+        var cursorEpochMs = startEpochMs
+        var remainingMs = totalMs
+        var carryMs = 0L
+        var segments = 0
+
+        while (remainingMs > 0L && segments < MAX_TIME_SPLIT_SEGMENTS) {
+            val cursorZdt = Instant.ofEpochMilli(cursorEpochMs).atZone(zoneId)
+            val currentDate = cursorZdt.toLocalDate()
+            val currentHour = cursorZdt.hour
+            val nextHourEpochMs = cursorZdt
+                .truncatedTo(ChronoUnit.HOURS)
+                .plusHours(1)
+                .toInstant()
+                .toEpochMilli()
+
+            if (nextHourEpochMs <= cursorEpochMs) {
+                break
+            }
+
+            val msToNextHour = nextHourEpochMs - cursorEpochMs
+            val stepMs = minOf(remainingMs, msToNextHour)
+            val accumulatedMs = stepMs + carryMs
+            val stepSeconds = (accumulatedMs / 1_000L).toInt()
+            carryMs = accumulatedMs % 1_000L
+
+            if (stepSeconds > 0) {
+                slices.add(
+                    ElapsedTimeSlice(
+                        date = currentDate,
+                        hourOfDay = currentHour,
+                        seconds = stepSeconds
+                    )
+                )
+            }
+
+            remainingMs -= stepMs
+            cursorEpochMs += stepMs
+            segments++
+        }
+
+        if (remainingMs > 0L || carryMs > 0L) {
+            val leftoverSeconds = ((remainingMs + carryMs) / 1_000L).toInt()
+            if (leftoverSeconds > 0) {
+                val endZdt = Instant.ofEpochMilli(endEpochMs).atZone(zoneId)
+                slices.add(
+                    ElapsedTimeSlice(
+                        date = endZdt.toLocalDate(),
+                        hourOfDay = endZdt.hour,
+                        seconds = leftoverSeconds
+                    )
+                )
+            }
+        }
+
+        return slices
     }
 }
 
@@ -624,9 +845,20 @@ class FocusSchedulePreferences internal constructor(
             )
         }
 
-        val combined = (existingV2 + migrated)
-            .distinctBy { it.id }
-            .sortedWith(ROUTINE_ORDER)
+        val mergedById = LinkedHashMap<String, Routine>(existingV2.size + migrated.size)
+        for (routine in existingV2) {
+            mergedById[routine.id] = routine
+        }
+        for (routine in migrated) {
+            val existing = mergedById[routine.id]
+            mergedById[routine.id] = if (existing == null) {
+                routine
+            } else {
+                existing.copy(targets = existing.targets + routine.targets)
+            }
+        }
+
+        val combined = mergedById.values.sortedWith(ROUTINE_ORDER)
 
         store.edit {
             putString(KEY_ROUTINES_V2, serializeRoutines(combined))

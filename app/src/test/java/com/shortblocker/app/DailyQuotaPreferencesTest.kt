@@ -10,6 +10,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class DailyQuotaPreferencesTest {
 
@@ -133,5 +137,112 @@ class DailyQuotaPreferencesTest {
 
         prefs.resetTodayUsage(day2)
         assertEquals(0, prefs.getConsumedSecondsToday(BlockTarget.TIKTOK, day2))
+    }
+
+    @Test
+    fun addConsumedSeconds_clampsOverflowAndLargeDailyLimitsUseLongMath() {
+        val store = InMemoryQuotaStore()
+        val prefs = DailyQuotaPreferences(store)
+        val today = LocalDate.of(2026, 11, 29)
+
+        // Large limit that would overflow 32-bit Int if multiplied by 60_000 before widening to Long
+        val largeLimitMinutes = 40_000_000
+        prefs.setDailyLimitMinutes(BlockTarget.INSTAGRAM_REELS, largeLimitMinutes)
+        assertEquals(
+            largeLimitMinutes.toLong() * 60_000L,
+            prefs.getRemainingQuotaMs(BlockTarget.INSTAGRAM_REELS, today)
+        )
+
+        // Overflow saturation in addConsumedSeconds
+        prefs.addConsumedSeconds(BlockTarget.TIKTOK, Int.MAX_VALUE - 10, today)
+        assertEquals(Int.MAX_VALUE, prefs.addConsumedSeconds(BlockTarget.TIKTOK, 50, today))
+        assertEquals(Int.MAX_VALUE, prefs.getConsumedSecondsToday(BlockTarget.TIKTOK, today))
+    }
+
+    @Test
+    fun negativeCorruptedStoreValues_areCoercedToZero() {
+        val store = InMemoryQuotaStore()
+        val today = LocalDate.of(2026, 11, 29)
+        store.edit {
+            putString("usage_date", today.toString())
+            putInt("daily_limit_${BlockTarget.TIKTOK.key}", -25)
+            putInt("consumed_seconds_${BlockTarget.TIKTOK.key}", -90)
+        }
+        val prefs = DailyQuotaPreferences(store)
+
+        assertEquals(0, prefs.getDailyLimitMinutes(BlockTarget.TIKTOK))
+        assertEquals(0, prefs.getConsumedSecondsToday(BlockTarget.TIKTOK, today))
+        assertNull(prefs.getRemainingQuotaMs(BlockTarget.TIKTOK, today))
+        assertFalse(prefs.isQuotaExhausted(BlockTarget.TIKTOK, today))
+    }
+
+    @Test
+    fun addConsumedSeconds_concurrentCallsPreserveExactTotal() {
+        val backing = ConcurrentHashMap<String, Any>()
+        val threadSafeStore = object : StatsStore {
+            override fun getInt(key: String, defaultValue: Int): Int =
+                (backing[key] as? Int) ?: defaultValue
+
+            override fun getLong(key: String, defaultValue: Long): Long =
+                (backing[key] as? Long) ?: defaultValue
+
+            override fun getString(key: String, defaultValue: String?): String? =
+                (backing[key] as? String) ?: defaultValue
+
+            override fun allKeys(): Set<String> = backing.keys.toSet()
+
+            override fun edit(block: StatsStoreEditor.() -> Unit) {
+                val editor = object : StatsStoreEditor {
+                    override fun putInt(key: String, value: Int) {
+                        backing[key] = value
+                    }
+
+                    override fun putLong(key: String, value: Long) {
+                        backing[key] = value
+                    }
+
+                    override fun putString(key: String, value: String) {
+                        backing[key] = value
+                    }
+
+                    override fun remove(key: String) {
+                        backing.remove(key)
+                    }
+
+                    override fun clear() {
+                        backing.clear()
+                    }
+                }
+                editor.block()
+            }
+        }
+
+        val prefs = DailyQuotaPreferences(threadSafeStore)
+        val today = LocalDate.of(2026, 11, 29)
+        val threads = 8
+        val incrementsPerThread = 250
+        val pool = Executors.newFixedThreadPool(threads)
+        val startGate = CountDownLatch(1)
+        val doneGate = CountDownLatch(threads)
+
+        try {
+            repeat(threads) {
+                pool.execute {
+                    try {
+                        startGate.await(5, TimeUnit.SECONDS)
+                        repeat(incrementsPerThread) {
+                            prefs.addConsumedSeconds(BlockTarget.TIKTOK, 2, today)
+                        }
+                    } finally {
+                        doneGate.countDown()
+                    }
+                }
+            }
+            startGate.countDown()
+            assertTrue(doneGate.await(10, TimeUnit.SECONDS))
+            assertEquals(threads * incrementsPerThread * 2, prefs.getConsumedSecondsToday(BlockTarget.TIKTOK, today))
+        } finally {
+            pool.shutdownNow()
+        }
     }
 }

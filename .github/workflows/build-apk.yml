@@ -8,6 +8,8 @@ on:
       - "v*"
     paths-ignore:
       - "README.md"
+      - "website/**"
+      - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
 permissions:

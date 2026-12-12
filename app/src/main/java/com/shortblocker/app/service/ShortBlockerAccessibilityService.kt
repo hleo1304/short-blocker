@@ -23,8 +23,15 @@ import com.shortblocker.app.data.DailyQuotaPreferences
 import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.FocusSchedulePreferences
 import com.shortblocker.app.data.Routine
+import com.shortblocker.app.data.SessionTimeAccumulator
+import java.lang.ref.WeakReference
+import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.EnumMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Low-overhead [AccessibilityService] for blocking, quota enforcement, and session/scroll stats:
@@ -40,7 +47,9 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private data class ActiveSession(
         val target: BlockTarget,
         val packageName: String,
-        var lastFlushedElapsedMs: Long
+        var lastFlushedElapsedMs: Long,
+        var lastObservedDate: LocalDate,
+        var inactiveSinceElapsedMs: Long = 0L
     )
 
     private lateinit var preferences: BlockerPreferences
@@ -75,9 +84,9 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeToast: Toast? = null
 
-    private var lastShortRedirectElapsedMs = 0L
-    private var lastGameRedirectElapsedMs = 0L
+    private val lastRedirectElapsedByTarget = EnumMap<BlockTarget, Long>(BlockTarget::class.java)
     private val lastScrollElapsedByTarget = EnumMap<BlockTarget, Long>(BlockTarget::class.java)
+    private val sessionTimeAccumulator = SessionTimeAccumulator()
 
     private var lastInstagramActivityClass: String? = null
     private var sawInstagramNonReelsScreen = false
@@ -88,30 +97,49 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private var isFlushingOrHandlingExpiry = false
     private var isScreenOffReceiverRegistered = false
 
+    @Volatile
+    private var isServiceConnected = false
+
     private val preferenceListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            syncPreferencesAndServiceFilter()
+            if (!isServiceConnected) return@OnSharedPreferenceChangeListener
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                syncPreferencesAndServiceFilter()
+            } else {
+                mainHandler.post {
+                    if (isServiceConnected) {
+                        syncPreferencesAndServiceFilter()
+                    }
+                }
+            }
         }
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                flushAndEndSession()
+            if (!isServiceConnected) return
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> flushAndEndSession()
+                Intent.ACTION_USER_PRESENT -> handleUserPresent()
             }
         }
     }
 
     private val quotaExpiryRunnable = Runnable {
+        if (!isServiceConnected) return@Runnable
         val session = activeSession ?: return@Runnable
         isFlushingOrHandlingExpiry = true
         try {
-            flushSessionElapsed(session)
+            val nowElapsedMs = SystemClock.elapsedRealtime()
+            val nowDateTime = LocalDateTime.now()
+            val today = nowDateTime.toLocalDate()
+            flushSessionElapsed(session, nowElapsedMs, nowDateTime)
             if (!::quotaPreferences.isInitialized) {
                 clearActiveSessionOnly()
                 return@Runnable
             }
-            if (!quotaPreferences.isQuotaExhausted(session.target)) {
-                scheduleQuotaExpiryForSession(session)
+            if (!quotaPreferences.isQuotaExhausted(session.target, today)) {
+                session.lastObservedDate = today
+                scheduleQuotaExpiryForSession(session, nowElapsedMs, nowDateTime)
                 return@Runnable
             }
 
@@ -122,7 +150,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
                 if (!isStillInTargetSession(session.target, currentPkg, root)) {
                     return@Runnable
                 }
-                val decision = evaluateTargetBlock(session.target)
+                val decision = evaluateTargetBlock(session.target, nowDateTime = nowDateTime)
                 if (!decision.isBlocked) return@Runnable
                 executeBlockFromForeground(session.target, root, decision)
             } finally {
@@ -134,13 +162,28 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     }
 
     private val sessionWatchdogRunnable = Runnable {
+        if (!isServiceConnected) return@Runnable
         val session = activeSession ?: return@Runnable
-        val decision = evaluateTargetBlock(session.target)
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val nowDateTime = LocalDateTime.now()
+        val today = nowDateTime.toLocalDate()
+        val dayChanged = today != session.lastObservedDate
+        val shouldPeriodicFlush =
+            (nowElapsedMs - session.lastFlushedElapsedMs) >= PERIODIC_FLUSH_INTERVAL_MS
+
         val root = rootInActiveWindow
         if (root == null) {
+            val decision = evaluateTargetBlock(session.target, nowDateTime = nowDateTime)
             if (decision.isBlocked) {
                 flushAndEndSession()
             } else {
+                if (dayChanged || shouldPeriodicFlush) {
+                    flushSessionElapsed(session, nowElapsedMs, nowDateTime)
+                    if (dayChanged) {
+                        session.lastObservedDate = today
+                        scheduleQuotaExpiryForSession(session, nowElapsedMs, nowDateTime)
+                    }
+                }
                 scheduleWatchdog()
             }
             return@Runnable
@@ -149,20 +192,64 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         try {
             val currentPkg = root.packageName?.toString()
             if (currentPkg == SYSTEM_UI_PACKAGE) {
+                val decision = evaluateTargetBlock(session.target, nowDateTime = nowDateTime)
                 if (decision.isBlocked) {
                     flushAndEndSession()
                 } else {
+                    if (dayChanged || shouldPeriodicFlush) {
+                        flushSessionElapsed(session, nowElapsedMs, nowDateTime)
+                        if (dayChanged) {
+                            session.lastObservedDate = today
+                            scheduleQuotaExpiryForSession(session, nowElapsedMs, nowDateTime)
+                        }
+                    }
                     scheduleWatchdog()
                 }
                 return@Runnable
             }
 
-            val stillInTarget = currentPkg != null && isStillInTargetSession(session.target, currentPkg, root)
+            val stillInTarget =
+                currentPkg != null && isStillInTargetSession(session.target, currentPkg, root)
             if (!stillInTarget) {
+                val sameShortApp = currentPkg == session.packageName &&
+                    (session.target == BlockTarget.INSTAGRAM_REELS ||
+                        session.target == BlockTarget.YOUTUBE_SHORTS)
+                val confirmedNonShort = sameShortApp &&
+                    isConfirmedNonShortScreen(root, session.target == BlockTarget.INSTAGRAM_REELS)
+                if (sameShortApp && !confirmedNonShort) {
+                    if (session.inactiveSinceElapsedMs == 0L) {
+                        session.inactiveSinceElapsedMs = nowElapsedMs
+                    }
+                    if ((nowElapsedMs - session.inactiveSinceElapsedMs) >= TRANSIENT_INACTIVE_GRACE_MS) {
+                        val inactiveSince = session.inactiveSinceElapsedMs
+                        val elapsedSinceInactive = (nowElapsedMs - inactiveSince).coerceAtLeast(0L)
+                        val endEpochMs = (System.currentTimeMillis() - elapsedSinceInactive).coerceAtLeast(0L)
+                        clearActiveSessionOnly()
+                        flushSessionElapsed(
+                            session = session,
+                            nowElapsedMs = inactiveSince,
+                            nowDateTime = nowDateTime,
+                            nowEpochMs = endEpochMs
+                        )
+                        return@Runnable
+                    }
+                    scheduleWatchdog()
+                    return@Runnable
+                }
                 flushAndEndSession()
                 return@Runnable
             }
+            session.inactiveSinceElapsedMs = 0L
 
+            if (dayChanged || shouldPeriodicFlush) {
+                flushSessionElapsed(session, nowElapsedMs, nowDateTime)
+                if (dayChanged) {
+                    session.lastObservedDate = today
+                    scheduleQuotaExpiryForSession(session, nowElapsedMs, nowDateTime)
+                }
+            }
+
+            val decision = evaluateTargetBlock(session.target, nowDateTime = nowDateTime)
             if (decision.isBlocked) {
                 flushAndEndSession()
                 executeBlockFromForeground(session.target, root, decision)
@@ -177,6 +264,8 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        unregisterPrefListener()
+        unregisterScreenOffReceiver()
         preferences = BlockerPreferences(this)
         statsPreferences = BlockerStatsPreferences(this)
         focusPreferences = FocusSchedulePreferences(this)
@@ -185,31 +274,51 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         focusPreferences.registerListener(preferenceListener)
         quotaPreferences.registerListener(preferenceListener)
         registerScreenOffReceiver()
+        isServiceConnected = true
+        activeInstanceRef.set(WeakReference(this))
         syncPreferencesAndServiceFilter()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        flushAndEndSession()
-        unregisterPrefListener()
-        unregisterScreenOffReceiver()
-        clearPendingToast()
+        cleanupOnTeardown()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        cleanupOnTeardown()
+        super.onDestroy()
+    }
+
+    private fun cleanupOnTeardown() {
+        isServiceConnected = false
+        val currentRef = activeInstanceRef.get()
+        if (currentRef?.get() === this) {
+            activeInstanceRef.compareAndSet(currentRef, null)
+        }
         flushAndEndSession()
+        sessionTimeAccumulator.clear()
         unregisterPrefListener()
         unregisterScreenOffReceiver()
         clearPendingToast()
-        super.onDestroy()
+        mainHandler.removeCallbacksAndMessages(null)
+        lastInstagramActivityClass = null
+        sawInstagramNonReelsScreen = false
+        consecutiveInstagramBackAttempts = 0
+        consecutiveYoutubeBackAttempts = 0
+        lastRedirectElapsedByTarget.clear()
+        lastScrollElapsedByTarget.clear()
     }
 
     private fun registerScreenOffReceiver() {
         if (isScreenOffReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
         ContextCompat.registerReceiver(
             this,
             screenOffReceiver,
-            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            filter,
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         isScreenOffReceiverRegistered = true
@@ -316,7 +425,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
+        if (event == null || !isServiceConnected) return
 
         val eventType = event.eventType
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
@@ -357,6 +466,28 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         handleShortVideoEvent(event, eventType, packageName, isInstagram)
     }
 
+    private fun handleUserPresent() {
+        if (!isServiceConnected) return
+        val root = rootInActiveWindow ?: return
+        try {
+            val currentPkg = root.packageName?.toString() ?: return
+            val target = BlockerSelectors.targetForPackage(currentPkg) ?: return
+            if (!isStillInTargetSession(target, currentPkg, root)) return
+            val decision = evaluateTargetBlock(target)
+            if (decision.isBlocked) {
+                flushAndEndSession()
+                val now = SystemClock.elapsedRealtime()
+                if (!isTargetInCooldown(target, now)) {
+                    executeBlockFromForeground(target, root, decision)
+                }
+            } else {
+                startOrContinueSession(target, currentPkg)
+            }
+        } finally {
+            root.safeRecycle()
+        }
+    }
+
     private fun handleGameEvent(
         eventType: Int,
         packageName: String,
@@ -373,8 +504,8 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
         flushAndEndSession()
         val now = SystemClock.elapsedRealtime()
-        if (BlockerSelectors.isInCooldown(now, lastGameRedirectElapsedMs)) return
-        lastGameRedirectElapsedMs = now
+        if (isTargetInCooldown(gameTarget, now)) return
+        markTargetRedirect(gameTarget, now)
         performGlobalAction(GLOBAL_ACTION_HOME)
         recordBlockSafely(gameTarget)
         showBriefBlockToast(gameTarget, decision)
@@ -392,6 +523,37 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             }
             return
         }
+
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            if (isIgnorableContentTick(event.contentChangeTypes, event.className)) return
+            val decision = evaluateTargetBlock(BlockTarget.TIKTOK)
+            if (decision.isBlocked) {
+                val now = SystemClock.elapsedRealtime()
+                if (isTargetInCooldown(BlockTarget.TIKTOK, now)) return
+                val root = rootInActiveWindow ?: return
+                try {
+                    if (!BlockerSelectors.isTikTokPackage(root.packageName?.toString())) return
+                    flushAndEndSession()
+                    markTargetRedirect(BlockTarget.TIKTOK, now)
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    recordBlockSafely(BlockTarget.TIKTOK)
+                    showBriefBlockToast(BlockTarget.TIKTOK, decision)
+                } finally {
+                    root.safeRecycle()
+                }
+            } else if (activeSession?.target != BlockTarget.TIKTOK) {
+                val root = rootInActiveWindow ?: return
+                try {
+                    if (BlockerSelectors.isTikTokPackage(root.packageName?.toString())) {
+                        startOrContinueSession(BlockTarget.TIKTOK, packageName)
+                    }
+                } finally {
+                    root.safeRecycle()
+                }
+            }
+            return
+        }
+
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         if (isTransientWidgetClass(event.className)) return
 
@@ -403,8 +565,8 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
         flushAndEndSession()
         val now = SystemClock.elapsedRealtime()
-        if (BlockerSelectors.isInCooldown(now, lastShortRedirectElapsedMs)) return
-        lastShortRedirectElapsedMs = now
+        if (isTargetInCooldown(BlockTarget.TIKTOK, now)) return
+        markTargetRedirect(BlockTarget.TIKTOK, now)
         performGlobalAction(GLOBAL_ACTION_HOME)
         recordBlockSafely(BlockTarget.TIKTOK)
         showBriefBlockToast(BlockTarget.TIKTOK, decision)
@@ -441,7 +603,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
         if (decision.isBlocked) {
             val now = SystemClock.elapsedRealtime()
-            if (BlockerSelectors.isInCooldown(now, lastShortRedirectElapsedMs)) return
+            if (isTargetInCooldown(shortTarget, now)) return
             val root = rootInActiveWindow ?: return
             try {
                 if (root.packageName?.toString() != packageName) return
@@ -462,16 +624,46 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
                 } else {
                     isYoutubeShortsActive(root)
                 }
+                val nowElapsedMs = SystemClock.elapsedRealtime()
                 if (active) {
                     startOrContinueSession(shortTarget, packageName)
+                    activeSession?.takeIf { it.target == shortTarget }?.inactiveSinceElapsedMs = 0L
                 } else {
-                    if (isInstagram) {
-                        markInstagramNonReelsScreen(root)
+                    val current = activeSession
+                    if (current != null && current.target == shortTarget) {
+                        val confirmedLeave =
+                            (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                                !isTransientWidgetClass(className)) ||
+                                isConfirmedNonShortScreen(root, isInstagram)
+                        if (confirmedLeave) {
+                            if (isInstagram) {
+                                markInstagramNonReelsScreen(root)
+                            } else {
+                                consecutiveYoutubeBackAttempts = 0
+                            }
+                            flushAndEndSession()
+                        } else {
+                            if (current.inactiveSinceElapsedMs == 0L) {
+                                current.inactiveSinceElapsedMs = nowElapsedMs
+                            } else if ((nowElapsedMs - current.inactiveSinceElapsedMs) >= TRANSIENT_INACTIVE_GRACE_MS) {
+                                val inactiveSince = current.inactiveSinceElapsedMs
+                                val elapsedSinceInactive = (nowElapsedMs - inactiveSince).coerceAtLeast(0L)
+                                val endEpochMs = (System.currentTimeMillis() - elapsedSinceInactive).coerceAtLeast(0L)
+                                clearActiveSessionOnly()
+                                flushSessionElapsed(
+                                    session = current,
+                                    nowElapsedMs = inactiveSince,
+                                    nowDateTime = LocalDateTime.now(),
+                                    nowEpochMs = endEpochMs
+                                )
+                            }
+                        }
                     } else {
-                        consecutiveYoutubeBackAttempts = 0
-                    }
-                    if (activeSession?.target == shortTarget) {
-                        flushAndEndSession()
+                        if (isInstagram) {
+                            markInstagramNonReelsScreen(root)
+                        } else {
+                            consecutiveYoutubeBackAttempts = 0
+                        }
                     }
                 }
             } finally {
@@ -508,10 +700,26 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         }
         lastScrollElapsedByTarget[target] = now
 
+        val nowDateTime = LocalDateTime.now()
+        val nowEpochMs = System.currentTimeMillis()
         if (::statsPreferences.isInitialized) {
-            statsPreferences.recordScroll(target)
+            statsPreferences.recordScroll(
+                target = target,
+                count = 1,
+                date = nowDateTime.toLocalDate(),
+                hourOfDay = nowDateTime.hour,
+                nowEpochMs = nowEpochMs
+            )
         }
         startOrContinueSession(target, packageName)
+        val current = activeSession
+        if (current != null && current.target == target) {
+            current.inactiveSinceElapsedMs = 0L
+            if ((now - current.lastFlushedElapsedMs) >= SCROLL_FLUSH_MIN_INTERVAL_MS) {
+                flushSessionElapsed(current, now, nowDateTime, nowEpochMs)
+                scheduleQuotaExpiryForSession(current, now, nowDateTime)
+            }
+        }
     }
 
     private fun isShortPlayerVisibleInRoot(packageName: String, isInstagram: Boolean): Boolean {
@@ -537,14 +745,16 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             flushAndEndSession()
         }
         val nowElapsedMs = SystemClock.elapsedRealtime()
+        val nowDateTime = LocalDateTime.now()
         val newSession = ActiveSession(
             target = target,
             packageName = packageName,
-            lastFlushedElapsedMs = nowElapsedMs
+            lastFlushedElapsedMs = nowElapsedMs,
+            lastObservedDate = nowDateTime.toLocalDate()
         )
         activeSession = newSession
         scheduleWatchdog()
-        scheduleQuotaExpiryForSession(newSession, nowElapsedMs)
+        scheduleQuotaExpiryForSession(newSession, nowElapsedMs, nowDateTime)
     }
 
     private fun flushAndEndSession() {
@@ -565,22 +775,46 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
     private fun flushSessionElapsed(
         session: ActiveSession,
-        nowElapsedMs: Long = SystemClock.elapsedRealtime()
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+        nowDateTime: LocalDateTime = LocalDateTime.now(),
+        nowEpochMs: Long = System.currentTimeMillis()
     ) {
         val deltaMs = (nowElapsedMs - session.lastFlushedElapsedMs).coerceAtLeast(0L)
-        val deltaSeconds = (deltaMs / 1_000L).toInt()
+        session.lastFlushedElapsedMs = nowElapsedMs
+        val deltaSeconds = sessionTimeAccumulator.addElapsedMs(session.target, deltaMs)
         if (deltaSeconds <= 0) return
 
-        session.lastFlushedElapsedMs += deltaSeconds * 1_000L
+        val remainderMs = sessionTimeAccumulator.pendingMs(session.target)
+        val endWallMs = (nowEpochMs - remainderMs).coerceAtLeast(0L)
+
+        val currentToday = nowDateTime.toLocalDate()
+        val slices = FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(
+            endEpochMs = endWallMs,
+            totalSeconds = deltaSeconds
+        )
+
         val wasFlushing = isFlushingOrHandlingExpiry
         isFlushingOrHandlingExpiry = true
         try {
-            if (::quotaPreferences.isInitialized) {
-                quotaPreferences.addConsumedSeconds(session.target, deltaSeconds)
+            for (slice in slices) {
+                if (::quotaPreferences.isInitialized && !slice.date.isBefore(currentToday)) {
+                    quotaPreferences.addConsumedSeconds(
+                        target = session.target,
+                        deltaSeconds = slice.seconds,
+                        today = slice.date
+                    )
+                }
+                if (::statsPreferences.isInitialized) {
+                    statsPreferences.recordTimeSeconds(
+                        target = session.target,
+                        deltaSeconds = slice.seconds,
+                        date = slice.date,
+                        hourOfDay = slice.hourOfDay,
+                        nowEpochMs = nowEpochMs
+                    )
+                }
             }
-            if (::statsPreferences.isInitialized) {
-                statsPreferences.recordTimeSeconds(session.target, deltaSeconds)
-            }
+            session.lastObservedDate = currentToday
         } finally {
             isFlushingOrHandlingExpiry = wasFlushing
         }
@@ -588,13 +822,19 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
     private fun scheduleQuotaExpiryForSession(
         session: ActiveSession,
-        nowElapsedMs: Long = SystemClock.elapsedRealtime()
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+        nowDateTime: LocalDateTime = LocalDateTime.now()
     ) {
         mainHandler.removeCallbacks(quotaExpiryRunnable)
         if (!::quotaPreferences.isInitialized) return
-        val remainingQuotaMs = quotaPreferences.getRemainingQuotaMs(session.target) ?: return
-        val unflushedMs = (nowElapsedMs - session.lastFlushedElapsedMs).coerceAtLeast(0L)
-        val delayMs = (remainingQuotaMs - unflushedMs).coerceAtLeast(0L)
+        val today = nowDateTime.toLocalDate()
+        val remainingQuotaMs = quotaPreferences.getRemainingQuotaMs(session.target, today) ?: return
+        val unflushedMs = ((nowElapsedMs - session.lastFlushedElapsedMs).coerceAtLeast(0L)) +
+            sessionTimeAccumulator.pendingMs(session.target)
+        val quotaDelayMs = (remainingQuotaMs - unflushedMs).coerceAtLeast(0L)
+        val nextMidnight = today.plusDays(1).atStartOfDay()
+        val untilMidnightMs = Duration.between(nowDateTime, nextMidnight).toMillis().coerceAtLeast(1L)
+        val delayMs = minOf(quotaDelayMs, untilMidnightMs)
         mainHandler.postDelayed(quotaExpiryRunnable, delayMs)
     }
 
@@ -631,21 +871,19 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         decision: ActiveBlockDecision
     ) {
         val now = SystemClock.elapsedRealtime()
+        markTargetRedirect(target, now)
         when (target) {
             BlockTarget.INSTAGRAM_REELS -> {
-                lastShortRedirectElapsedMs = now
                 val isReelsTabSelected = isNodeSelectedAndVisible(root, BlockerSelectors.INSTAGRAM_REELS_TAB_ID)
                 performInstagramBlock(root, isReelsTabSelected, decision)
             }
 
             BlockTarget.YOUTUBE_SHORTS -> {
-                lastShortRedirectElapsedMs = now
                 val isShortsTabSelected = isYoutubeShortsTabSelected(root)
                 performYoutubeBlock(root, isShortsTabSelected, decision)
             }
 
             BlockTarget.TIKTOK -> {
-                lastShortRedirectElapsedMs = now
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 recordBlockSafely(BlockTarget.TIKTOK)
                 showBriefBlockToast(BlockTarget.TIKTOK, decision)
@@ -654,12 +892,18 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             BlockTarget.BRAWL_STARS,
             BlockTarget.CLASH_OF_CLANS,
             BlockTarget.CLASH_ROYALE -> {
-                lastGameRedirectElapsedMs = now
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 recordBlockSafely(target)
                 showBriefBlockToast(target, decision)
             }
         }
+    }
+
+    private fun isTargetInCooldown(target: BlockTarget, nowElapsedMs: Long): Boolean =
+        BlockerSelectors.isInCooldown(nowElapsedMs, lastRedirectElapsedByTarget[target] ?: 0L)
+
+    private fun markTargetRedirect(target: BlockTarget, nowElapsedMs: Long) {
+        lastRedirectElapsedByTarget[target] = nowElapsedMs
     }
 
     private fun isManualEnabled(target: BlockTarget): Boolean = when (target) {
@@ -671,8 +915,11 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         BlockTarget.CLASH_ROYALE -> blockClashRoyale
     }
 
-    private fun evaluateTargetBlock(target: BlockTarget): ActiveBlockDecision {
-        val nowEpochMs = System.currentTimeMillis()
+    private fun evaluateTargetBlock(
+        target: BlockTarget,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): ActiveBlockDecision {
         val endEpochMs = focusEndEpochMs
         if (endEpochMs > 0L && nowEpochMs >= endEpochMs) {
             focusEndEpochMs = 0L
@@ -682,7 +929,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             syncPreferencesAndServiceFilter()
         }
         val quotaExhausted = if (::quotaPreferences.isInitialized) {
-            quotaPreferences.isQuotaExhausted(target)
+            quotaPreferences.isQuotaExhausted(target, nowDateTime.toLocalDate())
         } else {
             false
         }
@@ -693,30 +940,69 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
             routines = routines,
             isQuotaExhausted = quotaExhausted,
             nowEpochMs = nowEpochMs,
-            nowDateTime = LocalDateTime.now()
+            nowDateTime = nowDateTime
         )
     }
 
     private fun showBriefBlockToast(target: BlockTarget, decision: ActiveBlockDecision) {
-        val message = FocusScheduleEngine.formatBlockToastMessage(target.displayName, decision)
-        mainHandler.post {
+        if (!isServiceConnected) return
+        val message = FocusScheduleEngine.formatBlockToastMessage(
+            context = this,
+            targetLabel = target.getDisplayName(this),
+            decision = decision
+        )
+        if (Looper.myLooper() == Looper.getMainLooper()) {
             activeToast?.cancel()
             activeToast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).also {
                 it.show()
+            }
+        } else {
+            mainHandler.post {
+                if (!isServiceConnected) return@post
+                activeToast?.cancel()
+                activeToast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).also {
+                    it.show()
+                }
             }
         }
     }
 
     private fun clearPendingToast() {
-        mainHandler.post {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
             activeToast?.cancel()
             activeToast = null
+        } else {
+            val done = CountDownLatch(1)
+            val posted = mainHandler.post {
+                try {
+                    activeToast?.cancel()
+                    activeToast = null
+                } finally {
+                    done.countDown()
+                }
+            }
+            if (posted) {
+                try {
+                    done.await(200L, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
         }
     }
 
-    private fun recordBlockSafely(target: BlockTarget) {
+    private fun recordBlockSafely(
+        target: BlockTarget,
+        nowDateTime: LocalDateTime = LocalDateTime.now(),
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
         if (::statsPreferences.isInitialized) {
-            statsPreferences.recordBlock(target)
+            statsPreferences.recordBlock(
+                target = target,
+                date = nowDateTime.toLocalDate(),
+                hourOfDay = nowDateTime.hour,
+                nowEpochMs = nowEpochMs
+            )
         }
     }
 
@@ -740,6 +1026,16 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
     private fun isInstagramReelsActive(root: AccessibilityNodeInfo): Boolean =
         isNodeSelectedAndVisible(root, BlockerSelectors.INSTAGRAM_REELS_TAB_ID) ||
             hasAnyVisibleNodeWithId(root, BlockerSelectors.INSTAGRAM_REELS_VIEW_IDS)
+
+    private fun isConfirmedNonShortScreen(root: AccessibilityNodeInfo, isInstagram: Boolean): Boolean =
+        if (isInstagram) {
+            BlockerSelectors.INSTAGRAM_HOME_TAB_IDS.any { isNodeSelectedAndVisible(root, it) } ||
+                (hasAnyVisibleNodeWithId(root, arrayOf(BlockerSelectors.INSTAGRAM_REELS_TAB_ID)) &&
+                    !isNodeSelectedAndVisible(root, BlockerSelectors.INSTAGRAM_REELS_TAB_ID))
+        } else {
+            hasAnyVisibleNodeWithId(root, arrayOf(BlockerSelectors.YOUTUBE_PIVOT_BAR_ID)) &&
+                !isYoutubeShortsTabSelected(root)
+        }
 
     private fun markInstagramNonReelsScreen(root: AccessibilityNodeInfo) {
         sawInstagramNonReelsScreen = true
@@ -769,7 +1065,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         if (activeSession?.target == BlockTarget.INSTAGRAM_REELS) {
             flushAndEndSession()
         }
-        lastShortRedirectElapsedMs = now
+        markTargetRedirect(BlockTarget.INSTAGRAM_REELS, now)
         performInstagramBlock(root, isReelsTabSelected, decision)
     }
 
@@ -891,7 +1187,7 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         if (activeSession?.target == BlockTarget.YOUTUBE_SHORTS) {
             flushAndEndSession()
         }
-        lastShortRedirectElapsedMs = now
+        markTargetRedirect(BlockTarget.YOUTUBE_SHORTS, now)
         performYoutubeBlock(root, isShortsTabSelected, decision)
     }
 
@@ -1039,19 +1335,20 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
 
         var current = node.parent
         var depth = 0
-        while (current != null && depth < MAX_ANCESTOR_DEPTH) {
-            if (current.isClickable) {
-                val clicked = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        try {
+            while (current != null && depth < MAX_ANCESTOR_DEPTH) {
+                if (current.isClickable) {
+                    return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                }
+                val next = current.parent
                 current.safeRecycle()
-                return clicked
+                current = next
+                depth++
             }
-            val next = current.parent
-            current.safeRecycle()
-            current = next
-            depth++
+            return false
+        } finally {
+            current?.safeRecycle()
         }
-        current?.safeRecycle()
-        return false
     }
 
     private fun List<AccessibilityNodeInfo>.recycleAll() {
@@ -1071,10 +1368,45 @@ class ShortBlockerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private companion object {
-        const val MAX_TAB_TREE_DEPTH = 4
-        const val MAX_ANCESTOR_DEPTH = 4
-        const val WATCHDOG_INTERVAL_MS = 5_000L
-        const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+    private fun flushActiveSessionFromUi() {
+        if (!isServiceConnected) return
+        flushAndEndSession()
+    }
+
+    companion object {
+        private const val MAX_TAB_TREE_DEPTH = 4
+        private const val MAX_ANCESTOR_DEPTH = 4
+        private const val WATCHDOG_INTERVAL_MS = 5_000L
+        private const val PERIODIC_FLUSH_INTERVAL_MS = 5_000L
+        private const val SCROLL_FLUSH_MIN_INTERVAL_MS = 2_000L
+        private const val TRANSIENT_INACTIVE_GRACE_MS = 2_500L
+        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+
+        private val activeInstanceRef =
+            AtomicReference<WeakReference<ShortBlockerAccessibilityService>?>(null)
+
+        fun flushActiveSessionIfRunning() {
+            val instance = activeInstanceRef.get()?.get() ?: return
+            if (!instance.isServiceConnected) return
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                instance.flushActiveSessionFromUi()
+                return
+            }
+            val done = CountDownLatch(1)
+            val posted = instance.mainHandler.post {
+                try {
+                    instance.flushActiveSessionFromUi()
+                } finally {
+                    done.countDown()
+                }
+            }
+            if (posted) {
+                try {
+                    done.await(200L, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
+        }
     }
 }

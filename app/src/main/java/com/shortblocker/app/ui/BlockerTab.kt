@@ -17,16 +17,20 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,7 +42,6 @@ import com.shortblocker.app.data.Routine
 import com.shortblocker.app.data.TargetCardDisplayState
 import com.shortblocker.app.data.UpdateStatus
 import com.shortblocker.app.ui.theme.PureBlack
-import com.shortblocker.app.ui.theme.PureWhite
 import java.time.LocalDateTime
 
 @Composable
@@ -64,47 +67,33 @@ fun BlockerTabContent(
             FocusActiveBanner(remainingMs = pomodoroRemaining)
         }
 
-        SectionHeader(title = stringResource(R.string.section_short_videos))
-
-        shortVideoTargetUiInfos().forEach { info ->
-            val cardState = FocusScheduleEngine.computeTargetCardState(
-                target = info.target,
-                isManualEnabled = manualStates[info.target] ?: true,
-                focusEndEpochMs = focusEndEpochMs,
-                routines = routines,
-                dailyLimitMinutes = dailyLimitsMinutes[info.target] ?: 0,
-                consumedSecondsToday = consumedSecondsToday[info.target] ?: 0,
-                nowEpochMs = nowEpochMs,
-                nowDateTime = nowDateTime
-            )
-            BlockerTargetCard(
-                info = info,
-                cardState = cardState,
-                onToggle = { enabled -> onToggleTarget(info.target, enabled) }
-            )
-        }
+        TargetCardSection(
+            title = stringResource(R.string.section_short_videos),
+            infos = shortVideoTargetUiInfos(),
+            manualStates = manualStates,
+            routines = routines,
+            focusEndEpochMs = focusEndEpochMs,
+            dailyLimitsMinutes = dailyLimitsMinutes,
+            consumedSecondsToday = consumedSecondsToday,
+            nowEpochMs = nowEpochMs,
+            nowDateTime = nowDateTime,
+            onToggleTarget = onToggleTarget
+        )
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        SectionHeader(title = stringResource(R.string.section_games))
-
-        gameTargetUiInfos().forEach { info ->
-            val cardState = FocusScheduleEngine.computeTargetCardState(
-                target = info.target,
-                isManualEnabled = manualStates[info.target] ?: true,
-                focusEndEpochMs = focusEndEpochMs,
-                routines = routines,
-                dailyLimitMinutes = dailyLimitsMinutes[info.target] ?: 0,
-                consumedSecondsToday = consumedSecondsToday[info.target] ?: 0,
-                nowEpochMs = nowEpochMs,
-                nowDateTime = nowDateTime
-            )
-            BlockerTargetCard(
-                info = info,
-                cardState = cardState,
-                onToggle = { enabled -> onToggleTarget(info.target, enabled) }
-            )
-        }
+        TargetCardSection(
+            title = stringResource(R.string.section_games),
+            infos = gameTargetUiInfos(),
+            manualStates = manualStates,
+            routines = routines,
+            focusEndEpochMs = focusEndEpochMs,
+            dailyLimitsMinutes = dailyLimitsMinutes,
+            consumedSecondsToday = consumedSecondsToday,
+            nowEpochMs = nowEpochMs,
+            nowDateTime = nowDateTime,
+            onToggleTarget = onToggleTarget
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -117,7 +106,69 @@ fun BlockerTabContent(
 }
 
 @Composable
+private fun TargetCardSection(
+    title: String,
+    infos: List<TargetUiInfo>,
+    manualStates: Map<BlockTarget, Boolean>,
+    routines: List<Routine>,
+    focusEndEpochMs: Long,
+    dailyLimitsMinutes: Map<BlockTarget, Int>,
+    consumedSecondsToday: Map<BlockTarget, Int>,
+    nowEpochMs: Long,
+    nowDateTime: LocalDateTime,
+    onToggleTarget: (BlockTarget, Boolean) -> Unit
+) {
+    SectionHeader(title = title)
+
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+
+    infos.forEach { info ->
+        key(info.target) {
+            val isManualEnabled = manualStates[info.target] ?: true
+            val dailyLimitMinutes = dailyLimitsMinutes[info.target] ?: 0
+            val consumedSeconds = consumedSecondsToday[info.target] ?: 0
+            val cardState = remember(
+                info.target,
+                isManualEnabled,
+                focusEndEpochMs,
+                routines,
+                dailyLimitMinutes,
+                consumedSeconds,
+                nowEpochMs,
+                nowDateTime
+            ) {
+                FocusScheduleEngine.computeTargetCardState(
+                    target = info.target,
+                    isManualEnabled = isManualEnabled,
+                    focusEndEpochMs = focusEndEpochMs,
+                    routines = routines,
+                    dailyLimitMinutes = dailyLimitMinutes,
+                    consumedSecondsToday = consumedSeconds,
+                    nowEpochMs = nowEpochMs,
+                    nowDateTime = nowDateTime
+                )
+            }
+            val subtitle = remember(cardState, nowDateTime, configuration) {
+                FocusScheduleEngine.formatTargetCardSubtitle(context, cardState, nowDateTime)
+            }
+            val onToggle = remember(info.target, onToggleTarget) {
+                { enabled: Boolean -> onToggleTarget(info.target, enabled) }
+            }
+            BlockerTargetCard(
+                info = info,
+                cardState = cardState,
+                subtitle = subtitle,
+                onToggle = onToggle
+            )
+        }
+    }
+}
+
+@Composable
 private fun FocusActiveBanner(remainingMs: Long) {
+    val context = LocalContext.current
+    LocalConfiguration.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -127,13 +178,13 @@ private fun FocusActiveBanner(remainingMs: Long) {
         Text(
             text = stringResource(
                 R.string.focus_active_banner_format,
-                FocusScheduleEngine.formatRemainingDuration(remainingMs)
+                FocusScheduleEngine.formatRemainingDuration(context, remainingMs)
             ),
             color = PureBlack,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
         )
@@ -144,6 +195,7 @@ private fun FocusActiveBanner(remainingMs: Long) {
 private fun BlockerTargetCard(
     info: TargetUiInfo,
     cardState: TargetCardDisplayState,
+    subtitle: String?,
     onToggle: (Boolean) -> Unit
 ) {
     Surface(
@@ -186,7 +238,6 @@ private fun BlockerTargetCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val subtitle = cardState.subtitle
                     if (!subtitle.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Row(
@@ -196,7 +247,8 @@ private fun BlockerTargetCard(
                             if (cardState.isLocked) {
                                 LockIcon(
                                     modifier = Modifier.size(12.dp),
-                                    tint = PureBlack.copy(alpha = 0.72f)
+                                    tint = PureBlack.copy(alpha = 0.72f),
+                                    contentDescription = stringResource(R.string.blocker_lock_cd)
                                 )
                             }
                             Text(
@@ -206,7 +258,8 @@ private fun BlockerTargetCard(
                                 lineHeight = 16.sp,
                                 fontWeight = if (cardState.isLocked) FontWeight.Medium else FontWeight.Normal,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -223,20 +276,7 @@ private fun BlockerTargetCard(
                     }
                 },
                 enabled = cardState.isSwitchEnabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = PureWhite,
-                    checkedTrackColor = PureBlack,
-                    checkedBorderColor = PureBlack,
-                    uncheckedThumbColor = PureBlack,
-                    uncheckedTrackColor = Color.Transparent,
-                    uncheckedBorderColor = PureBlack,
-                    disabledCheckedThumbColor = PureWhite,
-                    disabledCheckedTrackColor = PureBlack.copy(alpha = 0.55f),
-                    disabledCheckedBorderColor = PureBlack.copy(alpha = 0.55f),
-                    disabledUncheckedThumbColor = PureBlack.copy(alpha = 0.4f),
-                    disabledUncheckedTrackColor = Color.Transparent,
-                    disabledUncheckedBorderColor = PureBlack.copy(alpha = 0.4f)
-                )
+                colors = monochromeSwitchColors()
             )
         }
     }
@@ -268,7 +308,10 @@ private fun UpdateFooter(
                         ),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        textDecoration = TextDecoration.Underline
+                        textDecoration = TextDecoration.Underline,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -279,6 +322,9 @@ private fun UpdateFooter(
                     color = PureBlack.copy(alpha = 0.55f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             }
@@ -289,6 +335,9 @@ private fun UpdateFooter(
                     color = PureBlack.copy(alpha = 0.55f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             }

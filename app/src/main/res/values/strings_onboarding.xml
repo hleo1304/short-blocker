@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_step_format">%1$d / %2$d</string>
+    <string name="onboarding_action_skip">Skip</string>
+    <string name="onboarding_action_back">Back</string>
+    <string name="onboarding_action_next">Next</string>
+    <string name="onboarding_action_finish">Finish</string>
+
+    <string name="onboarding_welcome_eyebrow">WELCOME</string>
+    <string name="onboarding_welcome_title">Stay in control of short feeds</string>
+    <string name="onboarding_welcome_subtitle">Short Blocker stops infinite scrolling without locking you out of the things you actually came for.</string>
+    <string name="onboarding_welcome_blocked_title">Blocked targets</string>
+    <string name="onboarding_welcome_blocked_body">Instagram Reels, YouTube Shorts, TikTok, and selected mobile games.</string>
+    <string name="onboarding_welcome_preserved_title">Preserved experience</string>
+    <string name="onboarding_welcome_preserved_body">Direct messages, subscriptions, feeds, search, and long-form videos keep working normally.</string>
+    <string name="onboarding_welcome_focus_title">Daily quotas and routines</string>
+    <string name="onboarding_welcome_focus_body">Set daily time allowances, automatic schedules, and Pomodoro focus locks per app.</string>
+
+    <string name="onboarding_disclosure_eyebrow">PRIVACY &amp; DISCLOSURE</string>
+    <string name="onboarding_disclosure_title">How AccessibilityService works</string>
+    <string name="onboarding_disclosure_subtitle">Short Blocker uses Android AccessibilityService solely to detect when a blocked short-video feed or selected game is open on screen.</string>
+    <string name="onboarding_disclosure_local_title">100% local in-memory processing</string>
+    <string name="onboarding_disclosure_local_body">Screen state checks run strictly on your device in memory and are never stored or shared.</string>
+    <string name="onboarding_disclosure_zero_data_title">Zero data collected or transmitted</string>
+    <string name="onboarding_disclosure_zero_data_body">No messages, browsing history, personal info, or usage logs are ever sent off your phone.</string>
+    <string name="onboarding_disclosure_control_title">Disable anytime</string>
+    <string name="onboarding_disclosure_control_body">You can pause targets in the app or turn off the Accessibility service at any moment in Android settings.</string>
+
+    <string name="onboarding_activation_eyebrow">ACTIVATION</string>
+    <string name="onboarding_activation_title">Enable protection in 2 steps</string>
+    <string name="onboarding_activation_subtitle">Follow the steps below to turn on the service. Returning after activation will open the app automatically.</string>
+    <string name="onboarding_activation_status_label">Service status</string>
+    <string name="onboarding_activation_status_inactive">Inactive</string>
+    <string name="onboarding_activation_status_active">Active</string>
+
+    <string name="onboarding_step1_badge">STEP 1</string>
+    <string name="onboarding_step1_title">Allow restricted settings (Android 13+ / Samsung)</string>
+    <string name="onboarding_step1_body">If you installed the APK directly and the Accessibility toggle is greyed out: tap Short Blocker once in Accessibility, open App Details below, open the top-right menu, and tap Allow restricted settings.</string>
+    <string name="onboarding_step1_button">Open App Details</string>
+
+    <string name="onboarding_step2_badge">STEP 2</string>
+    <string name="onboarding_step2_title">Enable Short Blocker service</string>
+    <string name="onboarding_step2_body">Open Android Accessibility Settings, find Short Blocker under Installed apps, and switch it on.</string>
+    <string name="onboarding_step2_button">Open Accessibility Settings</string>
+
+    <string name="onboarding_activation_auto_note">As soon as the service is enabled and you return here, onboarding completes automatically.</string>
+</resources>

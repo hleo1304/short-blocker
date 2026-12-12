@@ -1,21 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stats_new_blocked_week_label">BLOQUÉS CETTE SEMAINE</string>
-    <string name="stats_new_section_7_days">ACTIVITÉ - 7 JOURS</string>
-    <string name="stats_new_metric_blocks">Bloqués</string>
-    <string name="stats_new_metric_time">Temps</string>
+    <string name="stats_new_blocked_today_label">BLOCKED TODAY</string>
+    <string name="stats_new_blocked_week_label">BLOCKED 7 DAYS</string>
+    <string name="stats_new_time_today_label">TIME TODAY</string>
+    <string name="stats_new_time_week_label">TIME 7 DAYS</string>
+    <string name="stats_new_scrolls_today_label">SCROLLS TODAY</string>
+    <string name="stats_new_scrolls_week_label">SCROLLS 7 DAYS</string>
+    <string name="stats_new_peak_hour_label">Peak hour</string>
+    <string name="stats_new_last_block_label">Last block</string>
+    <string name="stats_new_last_session_label">Last session</string>
+    <string name="stats_new_last_scroll_label">Last scroll</string>
+    <string name="stats_new_section_7_days">ACTIVITY - 7 DAYS</string>
+    <string name="stats_new_metric_blocks">Blocked</string>
+    <string name="stats_new_metric_time">Time</string>
     <string name="stats_new_metric_scrolls">Scrolls</string>
-    <string name="stats_new_filter_all">Tous</string>
+    <string name="stats_new_filter_all">All</string>
     <string name="stats_new_filter_insta">Insta</string>
     <string name="stats_new_filter_youtube">YouTube</string>
     <string name="stats_new_filter_tiktok">TikTok</string>
-    <string name="stats_new_today_short">Auj.</string>
-    <string name="stats_new_today_full">Aujourd\'hui</string>
-    <string name="stats_new_avg_format">moy. %1$s</string>
-    <string name="stats_new_day_total_format">Total : %1$s</string>
-    <string name="stats_new_detail_blocks">Bloqués</string>
-    <string name="stats_new_detail_time">Temps</string>
+    <string name="stats_new_today_short">Today</string>
+    <string name="stats_new_today_full">Today</string>
+    <string name="stats_new_day_total_format">Total: %1$s</string>
+    <string name="stats_new_detail_blocks">Blocked</string>
+    <string name="stats_new_detail_time">Time</string>
     <string name="stats_new_detail_scrolls">Scrolls</string>
-    <string name="stats_new_no_data">Aucune donnée sur les 7 derniers jours.</string>
-    <string name="stats_new_app_period_format">%1$s auj. / %2$s 7j</string>
+    <string name="stats_new_no_data">No data for the last 7 days.</string>
+    <string name="stats_new_app_period_format">%1$s today / %2$s 7d</string>
 </resources>

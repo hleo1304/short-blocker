@@ -74,11 +74,14 @@ class DailyQuotaPreferences internal constructor(
         }
         val todayIso = today.toString()
         val isNewDay = store.getString(KEY_USAGE_DATE) != todayIso
-        val updatedValue = if (isNewDay) {
-            deltaSeconds
+        val existingSeconds = if (isNewDay) {
+            0L
         } else {
-            store.getInt(consumedKey(target), 0).coerceAtLeast(0) + deltaSeconds
+            store.getInt(consumedKey(target), 0).coerceAtLeast(0).toLong()
         }
+        val updatedValue = (existingSeconds + deltaSeconds.toLong())
+            .coerceIn(0L, Int.MAX_VALUE.toLong())
+            .toInt()
 
         store.edit {
             if (isNewDay) {
@@ -101,7 +104,7 @@ class DailyQuotaPreferences internal constructor(
         val limitMinutes = getDailyLimitMinutes(target)
         if (limitMinutes <= 0) return null
         val consumedSeconds = getConsumedSecondsToday(target, today).toLong()
-        return ((limitMinutes * 60L - consumedSeconds).coerceAtLeast(0L)) * 1_000L
+        return ((limitMinutes.toLong() * 60L - consumedSeconds).coerceAtLeast(0L)) * 1_000L
     }
 
     @Synchronized

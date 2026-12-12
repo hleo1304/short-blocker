@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Short Blocker</string>
+    <string name="accessibility_service_label">Short Blocker</string>
+    <string name="accessibility_service_description">Bloque les Reels Instagram, les Shorts YouTube, TikTok et les jeux sélectionnés. Écoute uniquement les applications activées.</string>
+    <string name="service_status_label">Service d\'accessibilité</string>
+    <string name="status_active">Actif</string>
+    <string name="status_inactive">Inactif</string>
+    <string name="action_activate">Activer</string>
+    <string name="action_settings">Paramètres</string>
+    <string name="action_update">Mettre à jour</string>
+    <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
+    <string name="update_dialog_title">Mise à jour disponible</string>
+    <string name="update_dialog_message">Pensez à désactiver le Bloqueur automatique sur Samsung avant d\'installer la mise à jour (Paramètres &gt; Sécurité et confidentialité &gt; Bloqueur automatique), puis à le réactiver immédiatement après l\'installation.</string>
+    <string name="update_dialog_security_settings">Paramètres sécurité</string>
+    <string name="update_dialog_download">Télécharger</string>
+    <string name="version_up_to_date_format">v%1$s - À jour</string>
+    <string name="version_offline_format">v%1$s</string>
+    <string name="restricted_help_toggle">Bouton grisé ? Voir l\'aide</string>
+    <string name="restricted_help_hide">Masquer l\'aide</string>
+    <string name="restricted_help_steps">Sur Android 13+, un APK téléchargé est bloqué par défaut :\n1. Appuyez une fois sur Short Blocker dans Accessibilité\n2. Ouvrez la fiche de l\'app ci-dessous\n3. Menu (3 points) en haut à droite &gt; Autoriser les paramètres restreints\n4. Revenez activer le service</string>
+    <string name="action_open_app_details">Ouvrir la fiche de l\'app</string>
+    <string name="section_short_videos">VIDÉOS COURTES</string>
+    <string name="section_games">JEUX</string>
+    <string name="label_insta_reels">Insta Reels</string>
+    <string name="label_youtube_shorts">YouTube Shorts</string>
+    <string name="label_tiktok">TikTok</string>
+    <string name="label_brawl_stars">Brawl Stars</string>
+    <string name="label_clash_of_clans">Clash of Clans</string>
+    <string name="label_clash_royale">Clash Royale</string>
+    <string name="cd_instagram_logo">Logo Instagram</string>
+    <string name="cd_youtube_logo">Logo YouTube</string>
+    <string name="cd_tiktok_logo">Logo TikTok</string>
+    <string name="cd_brawl_stars_logo">Logo Brawl Stars</string>
+    <string name="cd_clash_of_clans_logo">Logo Clash of Clans</string>
+    <string name="cd_clash_royale_logo">Logo Clash Royale</string>
+    <string name="tab_blocker">Bloqueur</string>
+    <string name="tab_stats">Stats</string>
+    <string name="tab_focus">Focus</string>
+    <string name="stats_blocked_today_label">BLOQUÉS AUJOURD\'HUI</string>
+    <string name="stats_blocked_all_time_label">TOTAL BLOQUÉ</string>
+    <string name="stats_section_7_days">REELS &amp; SHORTS - 7 JOURS</string>
+    <string name="stats_peak_hour_label">Heure de pic</string>
+    <string name="stats_last_block_label">Dernier blocage</string>
+    <string name="stats_section_by_app">PAR APPLICATION</string>
+    <string name="stats_app_count_format">%1$d auj. - %2$d total</string>
+    <string name="stats_reset_action">Réinitialiser les stats</string>
+    <string name="stats_reset_dialog_title">Réinitialiser les stats ?</string>
+    <string name="stats_reset_dialog_message">Tous les compteurs et l\'historique local seront remis à zéro.</string>
+    <string name="stats_reset_confirm">Réinitialiser</string>
+    <string name="stats_reset_cancel">Annuler</string>
+    <string name="focus_section_pomodoro">POMODORO</string>
+    <string name="focus_pomodoro_start">Démarrer</string>
+    <string name="focus_pomodoro_stop">Arrêter</string>
+    <string name="focus_pomodoro_hint">Verrouille toutes les cibles sans notification.</string>
+    <string name="focus_pomodoro_active_subtitle">Toutes les cibles sont verrouillées</string>
+    <string name="focus_active_banner_format">Mode Focus actif - fin dans %1$s</string>
+    <string name="focus_duration_25">25 min</string>
+    <string name="focus_duration_60">60 min</string>
+    <string name="focus_duration_90">90 min</string>
+    <string name="focus_section_routines">ROUTINES PAR APPLICATION</string>
+    <string name="focus_no_routines">Aucun créneau</string>
+    <string name="focus_add_routine_cd">Ajouter un créneau</string>
+    <string name="focus_remove_routine_cd">Supprimer le créneau</string>
+    <string name="focus_picker_start_title">Heure de début</string>
+    <string name="focus_picker_end_title">Heure de fin</string>
+    <string name="focus_picker_next">Suivant</string>
+    <string name="focus_picker_add">Ajouter</string>
+    <string name="focus_picker_cancel">Annuler</string>
+    <string name="focus_picker_same_time_error">L\'heure de fin doit être différente du début.</string>
+
+    <!-- Day short labels & initials -->
+    <string name="day_short_mon">Lun</string>
+    <string name="day_short_tue">Mar</string>
+    <string name="day_short_wed">Mer</string>
+    <string name="day_short_thu">Jeu</string>
+    <string name="day_short_fri">Ven</string>
+    <string name="day_short_sat">Sam</string>
+    <string name="day_short_sun">Dim</string>
+    <string name="day_initial_mon">L</string>
+    <string name="day_initial_tue">M</string>
+    <string name="day_initial_wed">M</string>
+    <string name="day_initial_thu">J</string>
+    <string name="day_initial_fri">V</string>
+    <string name="day_initial_sat">S</string>
+    <string name="day_initial_sun">D</string>
+
+    <!-- Relative time & peak hour formats -->
+    <string name="stats_peak_hour_range_format">%1$02dh-%2$02dh</string>
+    <string name="stats_relative_just_now">à l\'instant</string>
+    <string name="stats_relative_minutes_ago">il y a %1$d min</string>
+    <string name="stats_relative_hours_ago">il y a %1$d h</string>
+    <string name="stats_relative_days_ago">il y a %1$d j</string>
+
+    <!-- Duration units & formats -->
+    <string name="duration_zero_min">0 min</string>
+    <string name="duration_seconds_format">%1$d s</string>
+    <string name="duration_minutes_format">%1$d min</string>
+    <string name="duration_hours_format">%1$dh</string>
+    <string name="duration_hours_minutes_format">%1$dh%2$02d</string>
+    <string name="duration_compact_seconds_format">%1$ds</string>
+    <string name="duration_compact_minutes_format">%1$dm</string>
+</resources>

@@ -68,13 +68,16 @@ import com.shortblocker.app.data.FocusSchedulePreferences
 import com.shortblocker.app.data.UpdateChecker
 import com.shortblocker.app.data.UpdateStatus
 import com.shortblocker.app.service.AccessibilityServiceUtils
+import com.shortblocker.app.service.ShortBlockerAccessibilityService
 import com.shortblocker.app.ui.BlockerTabContent
 import com.shortblocker.app.ui.FocusTabContent
+import com.shortblocker.app.ui.OnboardingScreen
 import com.shortblocker.app.ui.StatsTabContent
 import com.shortblocker.app.ui.theme.PureBlack
 import com.shortblocker.app.ui.theme.PureWhite
 import com.shortblocker.app.ui.theme.ShortBlockerTheme
 import kotlinx.coroutines.delay
+import java.time.Duration
 import java.time.LocalDateTime
 
 private enum class MainTab {
@@ -104,7 +107,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    ShortBlockerScreen()
+                    ShortBlockerRoot()
                 }
             }
         }
@@ -112,9 +115,30 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShortBlockerScreen() {
+private fun ShortBlockerRoot() {
     val context = LocalContext.current
     val preferences = remember(context) { BlockerPreferences(context) }
+    var showOnboarding by remember(preferences) {
+        mutableStateOf(!preferences.hasCompletedOnboarding())
+    }
+
+    if (showOnboarding) {
+        OnboardingScreen(
+            onFinishOnboarding = {
+                preferences.setOnboardingCompleted(true)
+                showOnboarding = false
+            }
+        )
+    } else {
+        ShortBlockerScreen(preferences = preferences)
+    }
+}
+
+@Composable
+private fun ShortBlockerScreen(
+    preferences: BlockerPreferences
+) {
+    val context = LocalContext.current
     val statsPreferences = remember(context) { BlockerStatsPreferences(context) }
     val focusPreferences = remember(context) { FocusSchedulePreferences(context) }
     val quotaPreferences = remember(context) { DailyQuotaPreferences(context) }
@@ -182,44 +206,58 @@ private fun ShortBlockerScreen() {
         }
     }
 
-    LaunchedEffect(focusEndEpochMs, routines, dailyLimitsMinutes) {
+    LaunchedEffect(focusEndEpochMs, routines, dailyLimitsMinutes, selectedTab) {
+        var lastObservedDate = nowDateTime.toLocalDate()
         while (true) {
             val now = System.currentTimeMillis()
             val currentDateTime = LocalDateTime.now()
+            val currentDate = currentDateTime.toLocalDate()
             nowEpochMs = now
             nowDateTime = currentDateTime
+
+            if (currentDate != lastObservedDate) {
+                lastObservedDate = currentDate
+                consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(currentDate)
+                statsSnapshot = statsPreferences.getSnapshot(currentDate)
+            }
 
             if (focusEndEpochMs > 0L && now >= focusEndEpochMs) {
                 focusPreferences.stopPomodoro()
                 focusEndEpochMs = 0L
             }
 
-            val isPomodoroRunning = focusEndEpochMs > now
-            if (isPomodoroRunning) {
-                delay(minOf(1_000L, focusEndEpochMs - now).coerceAtLeast(1L))
+            val nextMidnight = currentDate.plusDays(1).atStartOfDay()
+            val untilMidnightMs = (Duration.between(currentDateTime, nextMidnight).toMillis() + 50L)
+                .coerceAtLeast(50L)
+
+            if (focusEndEpochMs > now) {
+                val pomodoroStepMs = minOf(1_000L, focusEndEpochMs - now).coerceAtLeast(1L)
+                delay(minOf(pomodoroStepMs, untilMidnightMs))
             } else {
-                val delayMs = FocusScheduleEngine.computeNextRefreshDelayMs(
+                val scheduleDelayMs = FocusScheduleEngine.computeNextRefreshDelayMs(
                     routines = routines,
                     focusEndEpochMs = 0L,
                     dailyLimitsMinutes = dailyLimitsMinutes,
                     nowEpochMs = now,
                     nowDateTime = currentDateTime
-                ) ?: break
-                delay(delayMs)
-                val afterDateTime = LocalDateTime.now()
-                nowEpochMs = System.currentTimeMillis()
-                nowDateTime = afterDateTime
-                if (afterDateTime.toLocalDate() != currentDateTime.toLocalDate()) {
-                    consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(
-                        afterDateTime.toLocalDate()
-                    )
-                    statsSnapshot = statsPreferences.getSnapshot(afterDateTime.toLocalDate())
+                )
+                var nextDelayMs = minOf(scheduleDelayMs ?: untilMidnightMs, untilMidnightMs)
+                if (selectedTab == MainTab.STATS) {
+                    val latestActivityEpochMs =
+                        statsSnapshot.lastActivityEpochMsByMetric.values.filterNotNull().maxOrNull() ?: 0L
+                    if (latestActivityEpochMs > 0L) {
+                        val elapsedMs = (now - latestActivityEpochMs).coerceAtLeast(0L)
+                        val tickMs = if (elapsedMs < 3_600_000L) 30_000L else 60_000L
+                        nextDelayMs = minOf(nextDelayMs, tickMs)
+                    }
                 }
+                delay(nextDelayMs.coerceAtLeast(1L))
             }
         }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        ShortBlockerAccessibilityService.flushActiveSessionIfRunning()
         val now = System.currentTimeMillis()
         val currentDateTime = LocalDateTime.now()
         val today = currentDateTime.toLocalDate()
@@ -297,6 +335,7 @@ private fun ShortBlockerScreen() {
                     }
 
                     MainTab.STATS -> {
+                        ShortBlockerAccessibilityService.flushActiveSessionIfRunning()
                         statsSnapshot = statsPreferences.getSnapshot(today)
                     }
 
@@ -371,9 +410,15 @@ private fun ShortBlockerScreen() {
                         routines = focusPreferences.deleteRoutine(routineId)
                     },
                     onSetDailyLimitMinutes = { target, minutes ->
+                        val now = System.currentTimeMillis()
+                        val currentDateTime = LocalDateTime.now()
+                        nowEpochMs = now
+                        nowDateTime = currentDateTime
                         quotaPreferences.setDailyLimitMinutes(target, minutes)
                         dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes()
-                        consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday()
+                        consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(
+                            currentDateTime.toLocalDate()
+                        )
                     }
                 )
             }
@@ -503,11 +548,13 @@ private fun UpdateReminderDialog(
             )
         },
         text = {
-            Text(
-                text = stringResource(R.string.update_dialog_message),
-                fontSize = 14.sp,
-                lineHeight = 20.sp
-            )
+            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = stringResource(R.string.update_dialog_message),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            }
         },
         confirmButton = {
             Button(
@@ -522,7 +569,9 @@ private fun UpdateReminderDialog(
                 Text(
                     text = stringResource(R.string.update_dialog_download),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         },
@@ -536,7 +585,9 @@ private fun UpdateReminderDialog(
                 Text(
                     text = stringResource(R.string.update_dialog_security_settings),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -636,12 +687,14 @@ private fun AccessibilityStatusBanner(
                         )
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.service_status_label),
                         color = PureBlack,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = stringResource(
@@ -649,7 +702,9 @@ private fun AccessibilityStatusBanner(
                         ),
                         color = PureBlack,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -672,7 +727,10 @@ private fun AccessibilityStatusBanner(
                         if (isEnabled) R.string.action_settings else R.string.action_activate
                     ),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

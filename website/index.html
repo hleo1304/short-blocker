@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Short Blocker - Bloqueur minimaliste de Reels, Shorts, TikTok et jeux</title>
+  <meta name="description" content="Application Android minimaliste et 100 % locale pour bloquer Instagram Reels, YouTube Shorts, TikTok et certains jeux mobiles sans casser vos messages ni vos vidéos longues.">
+  <meta name="theme-color" content="#000000">
+  <link rel="canonical" href="https://hleo1304.github.io/short-blocker/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:site_name" content="Short Blocker">
+  <meta property="og:url" content="https://hleo1304.github.io/short-blocker/">
+  <meta property="og:title" content="Short Blocker - Coupez le flux infini. Gardez l'essentiel.">
+  <meta property="og:description" content="Bloqueur Android minimaliste et 100 % local pour Instagram Reels, YouTube Shorts, TikTok, Brawl Stars, Clash of Clans et Clash Royale.">
+
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:url" content="https://hleo1304.github.io/short-blocker/">
+  <meta name="twitter:title" content="Short Blocker - Coupez le flux infini. Gardez l'essentiel.">
+  <meta name="twitter:description" content="Bloqueur Android minimaliste et 100 % local pour Reels, Shorts, TikTok et jeux ciblés. Zéro pub, zéro compte, zéro télémétrie.">
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./phone-sim.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./index.html">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#000000"/>
+          <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+          <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+        </svg>
+        <span>Short Blocker</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Ouvrir le menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+
+      <nav id="nav-menu" class="nav-links" aria-label="Navigation principale">
+        <a href="#fonctionnalites">Fonctionnalités</a>
+        <a href="#installation">Installation</a>
+        <a href="./privacy.html">Confidentialité</a>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">Télécharger l'APK</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="hero" class="hero" data-calm-state="flow">
+      <div class="hero-grid-bg" id="hero-grid-bg" aria-hidden="true">
+        <canvas id="hero-flow-canvas" class="hero-flow-canvas"></canvas>
+      </div>
+
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="hero-status-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="hero-flow-status">Flux actif - testez le bloqueur</span>
+          </div>
+
+          <h1>Coupez le flux infini. Gardez l'essentiel.</h1>
+
+          <p class="hero-subtitle">
+            Short Blocker bloque Instagram Reels, YouTube Shorts, TikTok et vos jeux ciblés directement sur votre appareil, sans casser vos messages privés ni vos vidéos longues.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" data-apk-download href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">Télécharger l'APK</a>
+            <a class="btn btn-secondary" href="#installation">Guide d'installation</a>
+          </div>
+
+          <div class="hero-release-meta">
+            <span class="meta-chip" data-release-version>v1.0.19</span>
+            <span class="meta-chip" data-release-downloads hidden>--</span>
+            <span class="meta-chip" data-release-meta>APK signé - Android 8.0+</span>
+          </div>
+        </div>
+
+        <div class="hero-demo">
+          <div id="phone-sim" class="phone-frame" aria-label="Simulateur interactif de l'application Short Blocker">
+            <div class="phone-bezel">
+              <div class="phone-statusbar">
+                <span>09:41</span>
+                <span class="phone-status-icons" aria-hidden="true">
+                  <svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor">
+                    <rect x="0" y="7" width="2.2" height="3" rx="0.5"/>
+                    <rect x="3.8" y="5" width="2.2" height="5" rx="0.5"/>
+                    <rect x="7.6" y="3" width="2.2" height="7" rx="0.5"/>
+                    <rect x="11.4" y="0" width="2.2" height="10" rx="0.5"/>
+                  </svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <path d="M1.5 4.2C5.1 1 10.9 1 14.5 4.2"/>
+                    <path d="M4.2 7.1C6.3 5.2 9.7 5.2 11.8 7.1"/>
+                    <circle cx="8" cy="10.2" r="1.1" fill="currentColor" stroke="none"/>
+                  </svg>
+                  <svg width="20" height="10" viewBox="0 0 22 11" fill="none">
+                    <rect x="0.75" y="0.75" width="17.5" height="9.5" rx="2.2" stroke="currentColor" stroke-width="1.4"/>
+                    <rect x="2.5" y="2.5" width="12.5" height="6" rx="1" fill="currentColor"/>
+                    <rect x="19.5" y="3.5" width="1.8" height="4" rx="0.8" fill="currentColor"/>
+                  </svg>
+                </span>
+              </div>
+
+              <div class="phone-screen">
+                <div class="app-status-card">
+                  <div class="app-status-left">
+                    <span class="app-status-dot" aria-hidden="true"></span>
+                    <div>
+                      <div class="app-status-title">Service d'accessibilité</div>
+                      <div class="app-status-state">Actif</div>
+                    </div>
+                  </div>
+                  <button id="sim-settings-btn" class="app-status-pill" type="button">Paramètres</button>
+                </div>
+
+                <div class="app-header">
+                  <span class="app-wordmark">Short Blocker</span>
+                  <span class="app-demo-badge">Démo interactive</span>
+                </div>
+
+                <div class="app-tabs" role="tablist" aria-label="Onglets de l'application">
+                  <button class="app-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="sim-panel-blocker" data-sim-tab="blocker">Bloqueur</button>
+                  <button class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="sim-panel-stats" data-sim-tab="stats">Stats</button>
+                  <button class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="sim-panel-focus" data-sim-tab="focus">Focus</button>
+                </div>
+
+                <div class="phone-viewport">
+                  <div id="sim-panel-blocker" class="sim-panel" role="tabpanel" data-sim-panel="blocker"></div>
+                  <div id="sim-panel-stats" class="sim-panel" role="tabpanel" data-sim-panel="stats" hidden></div>
+                  <div id="sim-panel-focus" class="sim-panel" role="tabpanel" data-sim-panel="focus" hidden></div>
+                  <div id="sim-toast" class="app-toast" role="status" aria-live="polite"></div>
+                </div>
+              </div>
+
+              <div class="phone-home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="manifesto-strip" aria-label="Principes">
+      <div class="container">
+        <ul class="manifesto-list">
+          <li class="manifesto-item">100% Gratuit</li>
+          <li class="manifesto-item">Open Source</li>
+          <li class="manifesto-item">Zéro Pub</li>
+          <li class="manifesto-item">Zéro Compte</li>
+          <li class="manifesto-item">Traitement 100% Local</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="fonctionnalites" class="section">
+      <div class="container">
+        <header class="section-header" data-reveal>
+          <span class="section-eyebrow">Architecture</span>
+          <h2>Conçu pour couper le bruit, pas votre téléphone.</h2>
+          <p>Une interception précise au niveau de l'interface Android, pensée pour préserver vos usages utiles et votre batterie.</p>
+        </header>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-card--wide" data-reveal data-reveal-delay="0">
+            <div class="bento-visual" aria-hidden="true">
+              <svg class="bento-svg bento-svg--surgical" viewBox="0 0 280 96" fill="none">
+                <rect x="8" y="12" width="76" height="72" rx="8" stroke="#D4D4D4" stroke-width="1.5" fill="#FFFFFF"/>
+                <rect x="18" y="24" width="56" height="10" rx="2" fill="#EAEAEA"/>
+                <rect x="18" y="42" width="38" height="8" rx="2" fill="#EAEAEA"/>
+                <rect x="18" y="58" width="46" height="8" rx="2" fill="#EAEAEA"/>
+
+                <rect x="102" y="12" width="76" height="72" rx="8" stroke="#000000" stroke-width="2" fill="#F7F7F7"/>
+                <line class="anim-cut-line" x1="114" y1="48" x2="166" y2="48" stroke="#000000" stroke-width="2.5"/>
+                <rect x="134" y="28" width="12" height="40" rx="2" fill="#000000"/>
+                <rect x="138" y="34" width="4" height="28" rx="1" fill="#FFFFFF"/>
+
+                <rect x="196" y="12" width="76" height="72" rx="8" stroke="#D4D4D4" stroke-width="1.5" fill="#FFFFFF"/>
+                <polygon points="228,36 246,48 228,60" fill="#000000"/>
+                <rect x="208" y="68" width="52" height="4" rx="2" fill="#EAEAEA"/>
+              </svg>
+            </div>
+            <div class="bento-body">
+              <div class="bento-top">
+                <h3>Blocage chirurgical</h3>
+                <span class="bento-metric" data-counter-target="35" data-counter-suffix=" ms">35 ms</span>
+              </div>
+              <p>
+                Intercepte uniquement les onglets et lecteurs Reels et Shorts avant le lancement du son, sans toucher à vos messages privés, à votre fil d'accueil ni aux vidéos longues. Blocage complet à l'ouverture pour TikTok, Brawl Stars, Clash of Clans et Clash Royale.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal data-reveal-delay="80">
+            <div class="bento-visual" aria-hidden="true">
+              <svg class="bento-svg bento-svg--quota" viewBox="0 0 200 96" fill="none">
+                <rect x="16" y="38" width="168" height="20" rx="10" stroke="#D4D4D4" stroke-width="1.5" fill="#FFFFFF"/>
+                <rect class="anim-quota-bar" x="20" y="42" width="116" height="12" rx="6" fill="#000000"/>
+                <line x1="142" y1="26" x2="142" y2="70" stroke="#000000" stroke-width="2" stroke-dasharray="3 3"/>
+              </svg>
+            </div>
+            <div class="bento-body">
+              <div class="bento-top">
+                <h3>Quotas quotidiens intelligents</h3>
+                <span class="bento-metric" data-counter-target="6" data-counter-suffix=" cibles">6 cibles</span>
+              </div>
+              <p>
+                Suivi réel du temps de session actif pour chaque application et coupure automatique à la seconde près dès que votre limite journalière est atteinte.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal data-reveal-delay="160">
+            <div class="bento-visual" aria-hidden="true">
+              <svg class="bento-svg bento-svg--routine" viewBox="0 0 200 96" fill="none">
+                <rect x="20" y="18" width="160" height="60" rx="8" stroke="#D4D4D4" stroke-width="1.5" fill="#FFFFFF"/>
+                <rect x="34" y="32" width="44" height="12" rx="3" fill="#000000"/>
+                <rect x="86" y="32" width="32" height="12" rx="3" fill="#EAEAEA"/>
+                <rect x="126" y="32" width="40" height="12" rx="3" fill="#000000"/>
+                <rect x="34" y="54" width="60" height="12" rx="3" fill="#EAEAEA"/>
+                <rect class="anim-routine-block" x="102" y="54" width="64" height="12" rx="3" fill="#000000"/>
+              </svg>
+            </div>
+            <div class="bento-body">
+              <div class="bento-top">
+                <h3>Routines multi-apps</h3>
+                <span class="bento-metric">24/7</span>
+              </div>
+              <p>
+                Planifiez des créneaux de verrouillage automatique par jours et horaires, y compris les plages nocturnes à cheval sur minuit, sans alarme ni notification intrusive.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--wide" data-reveal data-reveal-delay="240">
+            <div class="bento-visual" aria-hidden="true">
+              <svg class="bento-svg bento-svg--stats" viewBox="0 0 280 96" fill="none">
+                <line x1="24" y1="78" x2="256" y2="78" stroke="#D4D4D4" stroke-width="1.5"/>
+                <rect x="36" y="50" width="18" height="28" fill="#000000"/>
+                <rect x="68" y="36" width="18" height="42" fill="#EAEAEA" stroke="#000000" stroke-width="1.5"/>
+                <rect x="100" y="24" width="18" height="54" fill="#000000"/>
+                <rect x="132" y="42" width="18" height="36" fill="#FFFFFF" stroke="#000000" stroke-width="1.5"/>
+                <rect x="164" y="20" width="18" height="58" fill="#000000"/>
+                <rect x="196" y="34" width="18" height="44" fill="#EAEAEA" stroke="#000000" stroke-width="1.5"/>
+                <rect x="228" y="46" width="18" height="32" fill="#000000"/>
+                <line class="anim-avg-line" x1="24" y1="38" x2="256" y2="38" stroke="#737373" stroke-width="1.5" stroke-dasharray="4 4"/>
+              </svg>
+            </div>
+            <div class="bento-body">
+              <div class="bento-top">
+                <h3>Statistiques 7 jours lisibles</h3>
+                <span class="bento-metric" data-counter-target="7" data-counter-suffix=" jours">7 jours</span>
+              </div>
+              <p>
+                Consultez l'historique local des blocages, du temps économisé et des scrolls évités sur les 7 derniers jours, avec vue globale ou filtrée par application.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal data-reveal-delay="320">
+            <div class="bento-visual" aria-hidden="true">
+              <svg class="bento-svg bento-svg--battery" viewBox="0 0 200 96" fill="none">
+                <rect x="52" y="28" width="88" height="40" rx="6" stroke="#000000" stroke-width="2" fill="#FFFFFF"/>
+                <rect x="142" y="40" width="6" height="16" rx="2" fill="#000000"/>
+                <rect x="60" y="36" width="72" height="24" rx="2" fill="#000000"/>
+                <line class="anim-pulse-line" x1="72" y1="48" x2="120" y2="48" stroke="#FFFFFF" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="bento-body">
+              <div class="bento-top">
+                <h3>Zéro impact batterie</h3>
+                <span class="bento-metric" data-counter-target="0" data-counter-suffix=" octet">0 octet</span>
+              </div>
+              <p>
+                Filtrage dynamique strict des <code>packageNames</code> et <code>eventTypes</code> système : une cible désactivée ne génère aucun réveil ni aucun transfert réseau en arrière-plan.
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="installation" class="section section--alt">
+      <div class="container">
+        <header class="section-header" data-reveal>
+          <span class="section-eyebrow">Installation</span>
+          <h2>Prêt en trois étapes sur Android 8.0+.</h2>
+          <p>Distribution directe via APK signé sur GitHub Releases, sans compte ni Play Store requis.</p>
+        </header>
+
+        <div class="install-grid">
+          <article class="install-card" data-reveal data-reveal-delay="0">
+            <span class="install-step-num">01</span>
+            <h3>Télécharger l'APK</h3>
+            <p>Scannez ce QR code depuis l'appareil photo de votre téléphone ou téléchargez directement le paquet signé.</p>
+            <div id="qr-code-container" class="qr-box" data-qr-url="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk" role="img" aria-label="QR code de téléchargement de Short Blocker APK"></div>
+            <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">Télécharger l'APK</a>
+          </article>
+
+          <article class="install-card" data-reveal data-reveal-delay="100">
+            <span class="install-step-num">02</span>
+            <h3>Autoriser les paramètres restreints</h3>
+            <p>Sur Android 13+ et Samsung One UI, Android verrouille par défaut l'accessibilité pour les applications installées hors Play Store.</p>
+            <ol class="install-path" aria-label="Chemin dans les paramètres Android">
+              <li class="install-path-step">Paramètres</li>
+              <li class="install-path-step">Applications</li>
+              <li class="install-path-step">Short Blocker</li>
+              <li class="install-path-step">Menu 3 points</li>
+              <li class="install-path-step">Autoriser les paramètres restreints</li>
+            </ol>
+          </article>
+
+          <article class="install-card" data-reveal data-reveal-delay="200">
+            <span class="install-step-num">03</span>
+            <h3>Activer le service d'accessibilité</h3>
+            <p>Ouvrez Short Blocker et activez le service local afin qu'il puisse détecter uniquement les cibles que vous cochez.</p>
+            <ol class="install-path" aria-label="Chemin d'activation dans Short Blocker">
+              <li class="install-path-step">Ouvrir Short Blocker</li>
+              <li class="install-path-step">Toucher la bannière Accessibilité</li>
+              <li class="install-path-step">Applications installées</li>
+              <li class="install-path-step">Activer Short Blocker</li>
+            </ol>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <header class="section-header" data-reveal>
+          <span class="section-eyebrow">Questions fréquentes</span>
+          <h2>Transparence technique et sécurité.</h2>
+          <p>Tout ce qu'il faut savoir sur le fonctionnement local de l'application avant de l'installer.</p>
+        </header>
+
+        <div class="faq-list">
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-1">
+              <span>Le service d'accessibilité est-il sûr ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-1" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  Oui. Short Blocker restreint dynamiquement son <code>AccessibilityService</code> aux seuls identifiants de paquets (<code>packageNames</code>) des applications que vous activez. Les nœuds d'interface sont inspectés de façon transitoire en mémoire vive puis immédiatement libérés, sans aucune journalisation ni écriture de contenu personnel.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-2">
+              <span>L'application lit-elle mes applications bancaires ou mes mots de passe ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-2" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  Jamais. Android n'envoie aucun événement d'accessibilité à Short Blocker lorsque vous utilisez une application non ciblée (banque, messagerie chiffrée, gestionnaire de mots de passe). De plus, pour les jeux ciblés, le service écoute uniquement <code>TYPE_WINDOW_STATE_CHANGED</code> sans jamais lire l'arborescence de l'écran.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-3">
+              <span>Pourquoi distribuer l'APK sur GitHub plutôt que sur le Play Store ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-3" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  Chaque version de Short Blocker est compilée et signée de manière reproductible par GitHub Actions depuis le code source public. L'installation directe via APK garantit une version légère sans compte développeur imposant ni traceur commercial.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-4">
+              <span>À quoi sert la permission INTERNET ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-4" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  <code>android.permission.INTERNET</code> sert exclusivement à effectuer une requête <code>GET</code> en lecture seule (délai de 3 secondes) vers <code>version.json</code> sur GitHub Releases lorsque vous ouvrez l'application, afin de signaler si une mise à jour est disponible. Aucune donnée personnelle ni télémétrie n'est transmise, et la permission <code>REQUEST_INSTALL_PACKAGES</code> n'est pas demandée.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-5">
+              <span>Quel est l'impact sur la batterie et l'arrière-plan ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-5" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  Quasi nul. Il n'y a ni <code>WorkManager</code>, ni <code>JobScheduler</code>, ni tâche réseau en arrière-plan, ni minuterie persistante pour les routines Focus. Lorsque tous les interrupteurs sont coupés, le service bascule sur un paquet sentinelle inactif pour ne déclencher aucun événement Binder.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item" data-reveal>
+            <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-panel-6">
+              <span>L'application est-elle compatible avec Samsung One UI et Android 8.0+ ?</span>
+              <span class="faq-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-panel-6" class="faq-panel">
+              <div class="faq-panel-inner">
+                <p>
+                  Oui. Short Blocker fonctionne à partir d'Android 8.0 (API 26) jusqu'aux versions récentes (targetSdk 35), inclut une icône adaptative monochrome compatible avec Samsung One UI, et gère le déverrouillage des paramètres restreints introduit depuis Android 13.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand-link" href="./index.html">
+          <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="#000000"/>
+            <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+            <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+          </svg>
+          <span>Short Blocker</span>
+        </a>
+        <p class="footer-tagline">Bloqueur Android minimaliste, sans publicité et strictement local.</p>
+      </div>
+
+      <div class="footer-links" aria-label="Liens utiles">
+        <a href="https://github.com/hleo1304/short-blocker" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a data-release-page href="https://github.com/hleo1304/short-blocker/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="./privacy.html">Confidentialité</a>
+      </div>
+
+      <div class="footer-legal">
+        <p>Copyright 2026 hleo1304 - usage personnel uniquement. Code source visible pour inspection.</p>
+        <p>
+          Projet indépendant, non affilié et non approuvé par Meta Platforms, Inc. (Instagram, Reels), Google LLC (YouTube, YouTube Shorts, Android), ByteDance Ltd. (TikTok) ni Supercell Oy (Brawl Stars, Clash of Clans, Clash Royale).
+        </p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

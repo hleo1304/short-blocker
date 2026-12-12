@@ -4,6 +4,7 @@ import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerStatsCalculator
 import com.shortblocker.app.data.BlockerStatsPreferences
 import com.shortblocker.app.data.DailyTargetMetrics
+import com.shortblocker.app.data.SessionTimeAccumulator
 import com.shortblocker.app.data.StatsMetric
 import com.shortblocker.app.data.StatsStore
 import com.shortblocker.app.data.StatsStoreEditor
@@ -94,10 +95,42 @@ class BlockerStatsPreferencesTest {
         assertEquals("1h25", BlockerStatsCalculator.formatDurationCompact(85 * 60))
 
         assertEquals("0 min", BlockerStatsCalculator.formatDurationReadable(0))
+        assertEquals("1 s", BlockerStatsCalculator.formatDurationReadable(1))
+        assertEquals("42 s", BlockerStatsCalculator.formatDurationReadable(42))
         assertEquals("45 s", BlockerStatsCalculator.formatDurationReadable(45))
+        assertEquals("59 s", BlockerStatsCalculator.formatDurationReadable(59))
+        assertEquals("1 min", BlockerStatsCalculator.formatDurationReadable(60))
+        assertEquals("14 min", BlockerStatsCalculator.formatDurationReadable(840))
         assertEquals("12 min", BlockerStatsCalculator.formatDurationReadable(12 * 60))
         assertEquals("1h", BlockerStatsCalculator.formatDurationReadable(3_600))
         assertEquals("1h25", BlockerStatsCalculator.formatDurationReadable(85 * 60))
+    }
+
+    @Test
+    fun sessionTimeAccumulator_preservesSubSecondRemaindersAcrossShortSessions() {
+        val accumulator = SessionTimeAccumulator()
+        var totalFlushedSeconds = 0
+        repeat(19) {
+            totalFlushedSeconds += accumulator.addElapsedMs(BlockTarget.INSTAGRAM_REELS, 400L)
+        }
+        assertEquals(7, totalFlushedSeconds)
+        assertEquals(600L, accumulator.pendingMs(BlockTarget.INSTAGRAM_REELS))
+        assertEquals(0L, accumulator.pendingMs(BlockTarget.YOUTUBE_SHORTS))
+
+        // Non-positive deltas are ignored
+        assertEquals(0, accumulator.addElapsedMs(BlockTarget.INSTAGRAM_REELS, 0L))
+        assertEquals(0, accumulator.addElapsedMs(BlockTarget.INSTAGRAM_REELS, -250L))
+        assertEquals(600L, accumulator.pendingMs(BlockTarget.INSTAGRAM_REELS))
+
+        // Next 400 ms completes the 8th second cleanly
+        assertEquals(1, accumulator.addElapsedMs(BlockTarget.INSTAGRAM_REELS, 400L))
+        assertEquals(0L, accumulator.pendingMs(BlockTarget.INSTAGRAM_REELS))
+
+        // Per-target isolation and clear
+        assertEquals(1, accumulator.addElapsedMs(BlockTarget.YOUTUBE_SHORTS, 1_500L))
+        assertEquals(500L, accumulator.pendingMs(BlockTarget.YOUTUBE_SHORTS))
+        accumulator.clear(BlockTarget.YOUTUBE_SHORTS)
+        assertEquals(0L, accumulator.pendingMs(BlockTarget.YOUTUBE_SHORTS))
     }
 
     @Test
@@ -233,6 +266,106 @@ class BlockerStatsPreferencesTest {
         assertFalse(store.allKeys().contains("daily_blocks_${sevenDaysAgo}_${BlockTarget.INSTAGRAM_REELS.key}"))
         assertFalse(store.allKeys().contains("daily_time_${sevenDaysAgo}_${BlockTarget.TIKTOK.key}"))
         assertFalse(store.allKeys().contains("daily_scrolls_${sevenDaysAgo}_${BlockTarget.TIKTOK.key}"))
+    }
+
+    @Test
+    fun perMetricAndPerTarget_tracksPeakHoursLastActivityAndHelpers() {
+        val store = InMemoryStatsStore()
+        val stats = BlockerStatsPreferences(store)
+        val day1 = LocalDate.of(2026, 11, 28)
+        val day2 = LocalDate.of(2026, 11, 29)
+
+        // Blocks: TikTok peaks at hour 10 (2 blocks), Insta Reels at hour 20 (1 block)
+        stats.recordBlock(BlockTarget.TIKTOK, date = day1, hourOfDay = 10, nowEpochMs = 5_000L)
+        stats.recordBlock(BlockTarget.TIKTOK, date = day2, hourOfDay = 10, nowEpochMs = 9_000L)
+        // Out-of-order / smaller or non-positive timestamps must not regress last activity
+        stats.recordBlock(BlockTarget.INSTAGRAM_REELS, date = day1, hourOfDay = 20, nowEpochMs = 4_000L)
+        stats.recordBlock(BlockTarget.TIKTOK, date = day1, hourOfDay = 11, nowEpochMs = 3_000L)
+        stats.recordBlock(BlockTarget.TIKTOK, date = day1, hourOfDay = 11, nowEpochMs = 0L)
+
+        // Time seconds: Insta Reels peaks at hour 14 (600s), TikTok at hour 15 (300s)
+        stats.recordTimeSeconds(BlockTarget.INSTAGRAM_REELS, deltaSeconds = 600, date = day1, hourOfDay = 14, nowEpochMs = 12_000L)
+        stats.recordTimeSeconds(BlockTarget.TIKTOK, deltaSeconds = 300, date = day2, hourOfDay = 15, nowEpochMs = 15_000L)
+        stats.recordTimeSeconds(BlockTarget.TIKTOK, deltaSeconds = 50, date = day1, hourOfDay = 15, nowEpochMs = 7_000L)
+
+        // Scrolls: TikTok peaks at hour 22 (40 scrolls), YouTube Shorts at hour 8 (15 scrolls)
+        stats.recordScroll(BlockTarget.TIKTOK, count = 40, date = day2, hourOfDay = 22, nowEpochMs = 25_000L)
+        stats.recordScroll(BlockTarget.YOUTUBE_SHORTS, count = 15, date = day1, hourOfDay = 8, nowEpochMs = 18_000L)
+
+        val snap = stats.getSnapshot(today = day2)
+
+        // Global per-metric peak hours and last activity (tie at hours 10 and 11 picks earliest hour 10)
+        assertEquals(10, snap.peakHourFor(StatsMetric.BLOCKS))
+        assertEquals(14, snap.peakHourFor(StatsMetric.TIME_SECONDS))
+        assertEquals(22, snap.peakHourFor(StatsMetric.SCROLLS))
+        assertEquals(9_000L, snap.lastActivityEpochMsFor(StatsMetric.BLOCKS))
+        assertEquals(15_000L, snap.lastActivityEpochMsFor(StatsMetric.TIME_SECONDS))
+        assertEquals(25_000L, snap.lastActivityEpochMsFor(StatsMetric.SCROLLS))
+
+        // Per-target peak hours and last activity (TikTok ties at hours 10 and 11 -> earliest hour 10)
+        assertEquals(10, snap.peakHourFor(StatsMetric.BLOCKS, BlockTarget.TIKTOK))
+        assertEquals(20, snap.peakHourFor(StatsMetric.BLOCKS, BlockTarget.INSTAGRAM_REELS))
+        assertEquals(14, snap.peakHourFor(StatsMetric.TIME_SECONDS, BlockTarget.INSTAGRAM_REELS))
+        assertEquals(15, snap.peakHourFor(StatsMetric.TIME_SECONDS, BlockTarget.TIKTOK))
+        assertEquals(8, snap.peakHourFor(StatsMetric.SCROLLS, BlockTarget.YOUTUBE_SHORTS))
+        assertNull(snap.peakHourFor(StatsMetric.SCROLLS, BlockTarget.BRAWL_STARS))
+
+        assertEquals(9_000L, snap.lastActivityEpochMsFor(StatsMetric.BLOCKS, BlockTarget.TIKTOK))
+        assertEquals(4_000L, snap.lastActivityEpochMsFor(StatsMetric.BLOCKS, BlockTarget.INSTAGRAM_REELS))
+        assertEquals(15_000L, snap.lastActivityEpochMsFor(StatsMetric.TIME_SECONDS, BlockTarget.TIKTOK))
+        assertEquals(12_000L, snap.lastActivityEpochMsFor(StatsMetric.TIME_SECONDS, BlockTarget.INSTAGRAM_REELS))
+        assertEquals(25_000L, snap.lastActivityEpochMsFor(StatsMetric.SCROLLS, BlockTarget.TIKTOK))
+        assertEquals(18_000L, snap.lastActivityEpochMsFor(StatsMetric.SCROLLS, BlockTarget.YOUTUBE_SHORTS))
+        assertNull(snap.lastActivityEpochMsFor(StatsMetric.SCROLLS, BlockTarget.BRAWL_STARS))
+
+        // todayTotalFor & weekTotalFor helpers (both global and filtered)
+        assertEquals(1, snap.todayTotalFor(StatsMetric.BLOCKS))
+        assertEquals(5, snap.weekTotalFor(StatsMetric.BLOCKS))
+        assertEquals(1, snap.todayTotalFor(StatsMetric.BLOCKS, BlockTarget.TIKTOK))
+        assertEquals(4, snap.weekTotalFor(StatsMetric.BLOCKS, BlockTarget.TIKTOK))
+        assertEquals(300, snap.todayTotalFor(StatsMetric.TIME_SECONDS, BlockTarget.TIKTOK))
+        assertEquals(350, snap.weekTotalFor(StatsMetric.TIME_SECONDS, BlockTarget.TIKTOK))
+        assertEquals(950, snap.weekTotalFor(StatsMetric.TIME_SECONDS))
+        assertEquals(40, snap.todayTotalFor(StatsMetric.SCROLLS, BlockTarget.TIKTOK))
+        assertEquals(55, snap.weekTotalFor(StatsMetric.SCROLLS))
+    }
+
+    @Test
+    fun historicalWrite_doesNotRollPruneDateBackwardsAndOverflowSaturatesSafely() {
+        val store = InMemoryStatsStore()
+        val stats = BlockerStatsPreferences(store)
+        val day1 = LocalDate.of(2026, 11, 20)
+        val day2 = LocalDate.of(2026, 11, 29)
+        val sixDaysBeforeDay2 = day2.minusDays(6) // 2026-11-23
+
+        // Write on day2 sets last_prune_date = 2026-11-29
+        stats.recordTimeSeconds(BlockTarget.TIKTOK, deltaSeconds = 100, date = day2, hourOfDay = 12, nowEpochMs = 2_000L)
+        assertEquals(day2.toString(), store.getString("last_prune_date"))
+
+        // Backdated write on day1 must NOT roll last_prune_date backwards
+        stats.recordTimeSeconds(BlockTarget.TIKTOK, deltaSeconds = 50, date = day1, hourOfDay = 12, nowEpochMs = 1_000L)
+        assertEquals(day2.toString(), store.getString("last_prune_date"))
+
+        // Saturating addition prevents Int overflow
+        store.seedInt("daily_time_${sixDaysBeforeDay2}_${BlockTarget.TIKTOK.key}", Int.MAX_VALUE - 10)
+        stats.recordTimeSeconds(BlockTarget.TIKTOK, deltaSeconds = 50, date = sixDaysBeforeDay2, hourOfDay = 12, nowEpochMs = 3_000L)
+        val snap = stats.getSnapshot(today = day2)
+        assertEquals(Int.MAX_VALUE, snap.weekTimeSecondsTotal)
+        assertEquals(Int.MAX_VALUE, snap.weekTotalFor(StatsMetric.TIME_SECONDS, BlockTarget.TIKTOK))
+    }
+
+    @Test
+    fun calculatorEdgeCases_handleOutOfBoundsHoursAndFutureTimestamps() {
+        assertEquals("-", BlockerStatsCalculator.formatPeakHourRange(-1))
+        assertEquals("-", BlockerStatsCalculator.formatPeakHourRange(24))
+        assertEquals("00h-01h", BlockerStatsCalculator.formatPeakHourRange(0))
+
+        val now = 1_700_000_000_000L
+        assertEquals("-", BlockerStatsCalculator.formatRelativeLastBlock(0L, now))
+        assertEquals("-", BlockerStatsCalculator.formatRelativeLastBlock(-5L, now))
+        assertEquals("à l'instant", BlockerStatsCalculator.formatRelativeLastBlock(now + 10_000L, now))
+        assertEquals("0", BlockerStatsCalculator.formatDurationCompact(-10))
+        assertEquals("0 min", BlockerStatsCalculator.formatDurationReadable(-10))
     }
 
     @Test

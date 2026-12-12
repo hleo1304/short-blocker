@@ -375,5 +375,87 @@ class BlockerSelectorsTest {
                 eventClassName = "androidx.viewpager2.widget.ViewPager2"
             )
         )
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.CLASH_OF_CLANS,
+                sourceViewId = null,
+                eventClassName = "androidx.viewpager2.widget.ViewPager2"
+            )
+        )
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.CLASH_ROYALE,
+                sourceViewId = null,
+                eventClassName = "androidx.viewpager2.widget.ViewPager2"
+            )
+        )
+    }
+
+    @Test
+    fun isVideoFeedScrollEvent_handlesCaseInsensitiveTikTokAndUnknownIds() {
+        assertTrue(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.TIKTOK,
+                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_TRILL}:id/Main_ViewPager",
+                eventClassName = null
+            )
+        )
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.TIKTOK,
+                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_GO}:id/COMMENT_INPUT_PAGER",
+                eventClassName = "androidx.viewpager2.widget.ViewPager2"
+            )
+        )
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.INSTAGRAM_REELS,
+                sourceViewId = "${BlockerSelectors.PACKAGE_INSTAGRAM}:id/unknown_list",
+                eventClassName = "androidx.viewpager2.widget.ViewPager2"
+            )
+        )
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.YOUTUBE_SHORTS,
+                sourceViewId = null,
+                eventClassName = ""
+            )
+        )
+    }
+
+    @Test
+    fun matchesTabLabel_handlesAllDelimitersWhitespaceAndCase() {
+        assertTrue(BlockerSelectors.matchesTabLabel("  HOME : tab 1  ", BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS))
+        assertTrue(BlockerSelectors.matchesTabLabel("Shorts\nSelected", BlockerSelectors.YOUTUBE_SHORTS_DESCRIPTIONS))
+        assertTrue(BlockerSelectors.matchesTabLabel("Inicio, pestaña 1", BlockerSelectors.INSTAGRAM_HOME_DESCRIPTIONS))
+        assertFalse(BlockerSelectors.matchesTabLabel("   ", BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS))
+        assertFalse(BlockerSelectors.matchesTabLabel("Home feed extra", BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS))
+    }
+
+    @Test
+    fun isInCooldown_handlesNegativeAndZeroTimestampsAndCustomWindows() {
+        assertFalse(BlockerSelectors.isInCooldown(nowElapsedMs = 500L, lastRedirectElapsedMs = -10L))
+        assertFalse(BlockerSelectors.isInCooldown(nowElapsedMs = 900L, lastRedirectElapsedMs = 1_000L))
+        assertTrue(
+            BlockerSelectors.isInCooldown(
+                nowElapsedMs = 1_199L,
+                lastRedirectElapsedMs = 1_000L,
+                cooldownMs = 200L
+            )
+        )
+        assertFalse(
+            BlockerSelectors.isInCooldown(
+                nowElapsedMs = 1_200L,
+                lastRedirectElapsedMs = 1_000L,
+                cooldownMs = 200L
+            )
+        )
+    }
+
+    @Test
+    fun isExternalLinkActivity_handlesDeepLinkVariants() {
+        assertTrue(BlockerSelectors.isExternalLinkActivity("com.instagram.DeepLinkActivity"))
+        assertTrue(BlockerSelectors.isExternalLinkActivity("com.instagram.ShortUrlActivity"))
+        assertFalse(BlockerSelectors.isExternalLinkActivity(""))
     }
 }

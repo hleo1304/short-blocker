@@ -2,9 +2,12 @@ package com.shortblocker.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
+import com.shortblocker.app.R
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.EnumMap
 import java.util.Locale
 
 enum class BlockTarget(
@@ -18,6 +21,18 @@ enum class BlockTarget(
     BRAWL_STARS("brawl_stars", false, "Brawl Stars"),
     CLASH_OF_CLANS("clash_of_clans", false, "Clash of Clans"),
     CLASH_ROYALE("clash_royale", false, "Clash Royale");
+
+    @StringRes
+    fun labelRes(): Int = when (this) {
+        INSTAGRAM_REELS -> R.string.label_insta_reels
+        YOUTUBE_SHORTS -> R.string.label_youtube_shorts
+        TIKTOK -> R.string.label_tiktok
+        BRAWL_STARS -> R.string.label_brawl_stars
+        CLASH_OF_CLANS -> R.string.label_clash_of_clans
+        CLASH_ROYALE -> R.string.label_clash_royale
+    }
+
+    fun getDisplayName(context: Context): String = context.getString(labelRes())
 
     companion object {
         val shortVideoTargets: List<BlockTarget> = listOf(
@@ -98,8 +113,49 @@ data class BlockerStatsSnapshot(
     val byTarget: Map<BlockTarget, TargetPeriodStats>,
     val last7Days: List<DailyStats>,
     val peakHour: Int?,
-    val lastBlockedEpochMs: Long?
-)
+    val lastBlockedEpochMs: Long?,
+    val peakHourByMetric: Map<StatsMetric, Int?> = emptyMap(),
+    val lastActivityEpochMsByMetric: Map<StatsMetric, Long?> = emptyMap(),
+    val peakHourByTargetAndMetric: Map<BlockTarget, Map<StatsMetric, Int?>> = emptyMap(),
+    val lastActivityEpochMsByTargetAndMetric: Map<BlockTarget, Map<StatsMetric, Long?>> = emptyMap()
+) {
+    fun todayTotalFor(metric: StatsMetric, targetFilter: BlockTarget? = null): Int {
+        if (targetFilter != null) {
+            return byTarget[targetFilter]?.todayFor(metric) ?: 0
+        }
+        return when (metric) {
+            StatsMetric.BLOCKS -> todayBlocksTotal
+            StatsMetric.TIME_SECONDS -> todayTimeSecondsTotal
+            StatsMetric.SCROLLS -> todayScrollsTotal
+        }
+    }
+
+    fun weekTotalFor(metric: StatsMetric, targetFilter: BlockTarget? = null): Int {
+        if (targetFilter != null) {
+            return byTarget[targetFilter]?.weekFor(metric) ?: 0
+        }
+        return when (metric) {
+            StatsMetric.BLOCKS -> weekBlocksTotal
+            StatsMetric.TIME_SECONDS -> weekTimeSecondsTotal
+            StatsMetric.SCROLLS -> weekScrollsTotal
+        }
+    }
+
+    fun peakHourFor(metric: StatsMetric, targetFilter: BlockTarget? = null): Int? {
+        if (targetFilter != null) {
+            return peakHourByTargetAndMetric[targetFilter]?.get(metric)
+        }
+        return peakHourByMetric[metric] ?: if (metric == StatsMetric.BLOCKS) peakHour else null
+    }
+
+    fun lastActivityEpochMsFor(metric: StatsMetric, targetFilter: BlockTarget? = null): Long? {
+        if (targetFilter != null) {
+            return lastActivityEpochMsByTargetAndMetric[targetFilter]?.get(metric)
+        }
+        return lastActivityEpochMsByMetric[metric]
+            ?: if (metric == StatsMetric.BLOCKS) lastBlockedEpochMs else null
+    }
+}
 
 object BlockerStatsCalculator {
 
@@ -124,6 +180,11 @@ object BlockerStatsCalculator {
         return "%02dh-%02dh".format(Locale.ROOT, hour, (hour + 1) % 24)
     }
 
+    fun formatPeakHourRange(context: Context, hour: Int?): String {
+        if (hour == null || hour !in 0..23) return "-"
+        return context.getString(R.string.stats_peak_hour_range_format, hour, (hour + 1) % 24)
+    }
+
     fun formatRelativeLastBlock(lastBlockedEpochMs: Long?, nowEpochMs: Long): String {
         if (lastBlockedEpochMs == null || lastBlockedEpochMs <= 0L) return "-"
         val diffMinutes = (nowEpochMs - lastBlockedEpochMs).coerceAtLeast(0L) / 60_000L
@@ -132,6 +193,30 @@ object BlockerStatsCalculator {
             diffMinutes < 60L -> "il y a $diffMinutes min"
             diffMinutes < 24L * 60L -> "il y a ${diffMinutes / 60L} h"
             else -> "il y a ${diffMinutes / (24L * 60L)} j"
+        }
+    }
+
+    fun formatRelativeLastBlock(
+        context: Context,
+        lastBlockedEpochMs: Long?,
+        nowEpochMs: Long
+    ): String {
+        if (lastBlockedEpochMs == null || lastBlockedEpochMs <= 0L) return "-"
+        val diffMinutes = (nowEpochMs - lastBlockedEpochMs).coerceAtLeast(0L) / 60_000L
+        return when {
+            diffMinutes < 1L -> context.getString(R.string.stats_relative_just_now)
+            diffMinutes < 60L -> context.getString(
+                R.string.stats_relative_minutes_ago,
+                diffMinutes.toInt()
+            )
+            diffMinutes < 24L * 60L -> context.getString(
+                R.string.stats_relative_hours_ago,
+                (diffMinutes / 60L).toInt()
+            )
+            else -> context.getString(
+                R.string.stats_relative_days_ago,
+                (diffMinutes / (24L * 60L)).toInt()
+            )
         }
     }
 
@@ -148,6 +233,21 @@ object BlockerStatsCalculator {
         }
     }
 
+    fun formatDurationCompact(context: Context, totalSeconds: Int): String {
+        if (totalSeconds <= 0) return "0"
+        if (totalSeconds < 60) {
+            return context.getString(R.string.duration_compact_seconds_format, totalSeconds)
+        }
+        val totalMinutes = totalSeconds / 60
+        val hours = totalMinutes / 60
+        val mins = totalMinutes % 60
+        return when {
+            hours == 0 -> context.getString(R.string.duration_compact_minutes_format, mins)
+            mins == 0 -> context.getString(R.string.duration_hours_format, hours)
+            else -> context.getString(R.string.duration_hours_minutes_format, hours, mins)
+        }
+    }
+
     fun formatDurationReadable(totalSeconds: Int): String {
         if (totalSeconds <= 0) return "0 min"
         if (totalSeconds < 60) return "$totalSeconds s"
@@ -161,6 +261,21 @@ object BlockerStatsCalculator {
         }
     }
 
+    fun formatDurationReadable(context: Context, totalSeconds: Int): String {
+        if (totalSeconds <= 0) return context.getString(R.string.duration_zero_min)
+        if (totalSeconds < 60) {
+            return context.getString(R.string.duration_seconds_format, totalSeconds)
+        }
+        val totalMinutes = totalSeconds / 60
+        val hours = totalMinutes / 60
+        val mins = totalMinutes % 60
+        return when {
+            hours == 0 -> context.getString(R.string.duration_minutes_format, mins)
+            mins == 0 -> context.getString(R.string.duration_hours_format, hours)
+            else -> context.getString(R.string.duration_hours_minutes_format, hours, mins)
+        }
+    }
+
     fun frenchDayInitial(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
         DayOfWeek.MONDAY -> "L"
         DayOfWeek.TUESDAY -> "M"
@@ -171,6 +286,20 @@ object BlockerStatsCalculator {
         DayOfWeek.SUNDAY -> "D"
     }
 
+    @StringRes
+    fun dayInitialRes(dayOfWeek: DayOfWeek): Int = when (dayOfWeek) {
+        DayOfWeek.MONDAY -> R.string.day_initial_mon
+        DayOfWeek.TUESDAY -> R.string.day_initial_tue
+        DayOfWeek.WEDNESDAY -> R.string.day_initial_wed
+        DayOfWeek.THURSDAY -> R.string.day_initial_thu
+        DayOfWeek.FRIDAY -> R.string.day_initial_fri
+        DayOfWeek.SATURDAY -> R.string.day_initial_sat
+        DayOfWeek.SUNDAY -> R.string.day_initial_sun
+    }
+
+    fun dayInitial(context: Context, dayOfWeek: DayOfWeek): String =
+        context.getString(dayInitialRes(dayOfWeek))
+
     fun frenchDayShort(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
         DayOfWeek.MONDAY -> "Lun"
         DayOfWeek.TUESDAY -> "Mar"
@@ -179,6 +308,54 @@ object BlockerStatsCalculator {
         DayOfWeek.FRIDAY -> "Ven"
         DayOfWeek.SATURDAY -> "Sam"
         DayOfWeek.SUNDAY -> "Dim"
+    }
+
+    @StringRes
+    fun dayShortRes(dayOfWeek: DayOfWeek): Int = when (dayOfWeek) {
+        DayOfWeek.MONDAY -> R.string.day_short_mon
+        DayOfWeek.TUESDAY -> R.string.day_short_tue
+        DayOfWeek.WEDNESDAY -> R.string.day_short_wed
+        DayOfWeek.THURSDAY -> R.string.day_short_thu
+        DayOfWeek.FRIDAY -> R.string.day_short_fri
+        DayOfWeek.SATURDAY -> R.string.day_short_sat
+        DayOfWeek.SUNDAY -> R.string.day_short_sun
+    }
+
+    fun dayShort(context: Context, dayOfWeek: DayOfWeek): String =
+        context.getString(dayShortRes(dayOfWeek))
+}
+
+internal class SessionTimeAccumulator {
+    private val pendingMsByTarget = EnumMap<BlockTarget, Long>(BlockTarget::class.java)
+
+    @Synchronized
+    fun addElapsedMs(target: BlockTarget, deltaMs: Long): Int {
+        if (deltaMs <= 0L) return 0
+        val currentPending = pendingMsByTarget[target] ?: 0L
+        val totalMs = currentPending + deltaMs
+        val wholeSeconds = (totalMs / 1_000L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        val consumedMs = wholeSeconds.toLong() * 1_000L
+        val remainingMs = (totalMs - consumedMs).coerceAtLeast(0L)
+        if (remainingMs > 0L) {
+            pendingMsByTarget[target] = remainingMs
+        } else {
+            pendingMsByTarget.remove(target)
+        }
+        return wholeSeconds
+    }
+
+    @Synchronized
+    fun pendingMs(target: BlockTarget): Long = pendingMsByTarget[target] ?: 0L
+
+    @Synchronized
+    fun clear(target: BlockTarget? = null) {
+        if (target == null) {
+            pendingMsByTarget.clear()
+        } else {
+            pendingMsByTarget.remove(target)
+        }
     }
 }
 
@@ -264,56 +441,97 @@ class BlockerStatsPreferences internal constructor(
         hourOfDay: Int = LocalTime.now().hour,
         nowEpochMs: Long = System.currentTimeMillis()
     ) {
-        val todayIso = date.toString()
-        val key = dailyBlocksKey(todayIso, target)
-        val newBlocks = store.getInt(key) + 1
-
-        val clampedHour = hourOfDay.coerceIn(0, 23)
-        val hourKey = hourCountKey(clampedHour)
-        val newHourCount = store.getInt(hourKey) + 1
-
-        val pruneInfo = preparePrune(date)
-
-        store.edit {
-            putInt(key, newBlocks)
-            putInt(hourKey, newHourCount)
-            putLong(KEY_LAST_BLOCKED_EPOCH_MS, nowEpochMs)
-            applyPrune(pruneInfo)
-        }
+        recordMetricActivity(
+            metric = StatsMetric.BLOCKS,
+            target = target,
+            delta = 1,
+            date = date,
+            hourOfDay = hourOfDay,
+            nowEpochMs = nowEpochMs
+        )
     }
 
     @Synchronized
     fun recordTimeSeconds(
         target: BlockTarget,
         deltaSeconds: Int,
-        date: LocalDate = LocalDate.now()
+        date: LocalDate = LocalDate.now(),
+        hourOfDay: Int = LocalTime.now().hour,
+        nowEpochMs: Long = System.currentTimeMillis()
     ) {
         if (deltaSeconds <= 0) return
-        val todayIso = date.toString()
-        val key = dailyTimeKey(todayIso, target)
-        val newTime = store.getInt(key).coerceAtLeast(0) + deltaSeconds
-        val pruneInfo = preparePrune(date)
-
-        store.edit {
-            putInt(key, newTime)
-            applyPrune(pruneInfo)
-        }
+        recordMetricActivity(
+            metric = StatsMetric.TIME_SECONDS,
+            target = target,
+            delta = deltaSeconds,
+            date = date,
+            hourOfDay = hourOfDay,
+            nowEpochMs = nowEpochMs
+        )
     }
 
     @Synchronized
     fun recordScroll(
         target: BlockTarget,
         count: Int = 1,
-        date: LocalDate = LocalDate.now()
+        date: LocalDate = LocalDate.now(),
+        hourOfDay: Int = LocalTime.now().hour,
+        nowEpochMs: Long = System.currentTimeMillis()
     ) {
         if (count <= 0) return
+        recordMetricActivity(
+            metric = StatsMetric.SCROLLS,
+            target = target,
+            delta = count,
+            date = date,
+            hourOfDay = hourOfDay,
+            nowEpochMs = nowEpochMs
+        )
+    }
+
+    private fun recordMetricActivity(
+        metric: StatsMetric,
+        target: BlockTarget,
+        delta: Int,
+        date: LocalDate,
+        hourOfDay: Int,
+        nowEpochMs: Long
+    ) {
+        if (delta <= 0) return
         val todayIso = date.toString()
-        val key = dailyScrollsKey(todayIso, target)
-        val newScrolls = store.getInt(key).coerceAtLeast(0) + count
+        val dailyKey = dailyKey(metric, todayIso, target)
+        val newDailyValue = saturatingAdd(store.getInt(dailyKey), delta)
+
+        val clampedHour = hourOfDay.coerceIn(0, 23)
+        val globalHourKey = globalHourKey(metric, clampedHour)
+        val newGlobalHourValue = saturatingAdd(store.getInt(globalHourKey), delta)
+        val targetHourKey = targetHourKey(metric, target, clampedHour)
+        val newTargetHourValue = saturatingAdd(store.getInt(targetHourKey), delta)
+
+        val globalLastKey = globalLastActivityKey(metric)
+        val targetLastKey = targetLastActivityKey(metric, target)
+        val newGlobalLast = if (nowEpochMs > 0L) {
+            maxOf(store.getLong(globalLastKey, 0L), nowEpochMs)
+        } else {
+            0L
+        }
+        val newTargetLast = if (nowEpochMs > 0L) {
+            maxOf(store.getLong(targetLastKey, 0L), nowEpochMs)
+        } else {
+            0L
+        }
         val pruneInfo = preparePrune(date)
 
         store.edit {
-            putInt(key, newScrolls)
+            putInt(dailyKey, newDailyValue)
+            putInt(globalHourKey, newGlobalHourValue)
+            putInt(targetHourKey, newTargetHourValue)
+            if (newGlobalLast > 0L) {
+                putLong(globalLastKey, newGlobalLast)
+            }
+            if (newTargetLast > 0L) {
+                putLong(targetLastKey, newTargetLast)
+            }
             applyPrune(pruneInfo)
         }
     }
@@ -355,9 +573,9 @@ class BlockerStatsPreferences internal constructor(
                     scrolls = scrolls
                 )
 
-                weekBlocksByTarget[target] = weekBlocksByTarget.getValue(target) + blocks
-                weekTimeByTarget[target] = weekTimeByTarget.getValue(target) + timeSeconds
-                weekScrollsByTarget[target] = weekScrollsByTarget.getValue(target) + scrolls
+                weekBlocksByTarget[target] = saturatingAdd(weekBlocksByTarget.getValue(target), blocks)
+                weekTimeByTarget[target] = saturatingAdd(weekTimeByTarget.getValue(target), timeSeconds)
+                weekScrollsByTarget[target] = saturatingAdd(weekScrollsByTarget.getValue(target), scrolls)
 
                 if (isToday) {
                     todayBlocksByTarget[target] = blocks
@@ -385,12 +603,12 @@ class BlockerStatsPreferences internal constructor(
             val ts = todayScrollsByTarget.getValue(target)
             val ws = weekScrollsByTarget.getValue(target)
 
-            todayBlocksTotal += tb
-            weekBlocksTotal += wb
-            todayTimeSecondsTotal += tt
-            weekTimeSecondsTotal += wt
-            todayScrollsTotal += ts
-            weekScrollsTotal += ws
+            todayBlocksTotal = saturatingAdd(todayBlocksTotal, tb)
+            weekBlocksTotal = saturatingAdd(weekBlocksTotal, wb)
+            todayTimeSecondsTotal = saturatingAdd(todayTimeSecondsTotal, tt)
+            weekTimeSecondsTotal = saturatingAdd(weekTimeSecondsTotal, wt)
+            todayScrollsTotal = saturatingAdd(todayScrollsTotal, ts)
+            weekScrollsTotal = saturatingAdd(weekScrollsTotal, ws)
 
             byTarget[target] = TargetPeriodStats(
                 todayBlocks = tb,
@@ -402,9 +620,38 @@ class BlockerStatsPreferences internal constructor(
             )
         }
 
-        val hourCounts = IntArray(24) { hour -> store.getInt(hourCountKey(hour)).coerceAtLeast(0) }
-        val peakHour = BlockerStatsCalculator.findPeakHour(hourCounts)
-        val lastBlockedEpochMs = store.getLong(KEY_LAST_BLOCKED_EPOCH_MS, 0L).takeIf { it > 0L }
+        val peakHourByMetric = LinkedHashMap<StatsMetric, Int?>(StatsMetric.entries.size)
+        val lastActivityEpochMsByMetric = LinkedHashMap<StatsMetric, Long?>(StatsMetric.entries.size)
+        for (metric in StatsMetric.entries) {
+            val hourCounts = IntArray(24) { hour ->
+                store.getInt(globalHourKey(metric, hour)).coerceAtLeast(0)
+            }
+            peakHourByMetric[metric] = BlockerStatsCalculator.findPeakHour(hourCounts)
+            lastActivityEpochMsByMetric[metric] =
+                store.getLong(globalLastActivityKey(metric), 0L).takeIf { it > 0L }
+        }
+
+        val peakHourByTargetAndMetric =
+            LinkedHashMap<BlockTarget, Map<StatsMetric, Int?>>(BlockTarget.entries.size)
+        val lastActivityEpochMsByTargetAndMetric =
+            LinkedHashMap<BlockTarget, Map<StatsMetric, Long?>>(BlockTarget.entries.size)
+        for (target in BlockTarget.entries) {
+            val targetPeaks = LinkedHashMap<StatsMetric, Int?>(StatsMetric.entries.size)
+            val targetLasts = LinkedHashMap<StatsMetric, Long?>(StatsMetric.entries.size)
+            for (metric in StatsMetric.entries) {
+                val hourCounts = IntArray(24) { hour ->
+                    store.getInt(targetHourKey(metric, target, hour)).coerceAtLeast(0)
+                }
+                targetPeaks[metric] = BlockerStatsCalculator.findPeakHour(hourCounts)
+                targetLasts[metric] =
+                    store.getLong(targetLastActivityKey(metric, target), 0L).takeIf { it > 0L }
+            }
+            peakHourByTargetAndMetric[target] = targetPeaks
+            lastActivityEpochMsByTargetAndMetric[target] = targetLasts
+        }
+
+        val peakHour = peakHourByMetric[StatsMetric.BLOCKS]
+        val lastBlockedEpochMs = lastActivityEpochMsByMetric[StatsMetric.BLOCKS]
 
         return BlockerStatsSnapshot(
             todayBlocksTotal = todayBlocksTotal,
@@ -416,7 +663,11 @@ class BlockerStatsPreferences internal constructor(
             byTarget = byTarget,
             last7Days = last7Days,
             peakHour = peakHour,
-            lastBlockedEpochMs = lastBlockedEpochMs
+            lastBlockedEpochMs = lastBlockedEpochMs,
+            peakHourByMetric = peakHourByMetric,
+            lastActivityEpochMsByMetric = lastActivityEpochMsByMetric,
+            peakHourByTargetAndMetric = peakHourByTargetAndMetric,
+            lastActivityEpochMsByTargetAndMetric = lastActivityEpochMsByTargetAndMetric
         )
     }
 
@@ -440,7 +691,12 @@ class BlockerStatsPreferences internal constructor(
 
     private fun preparePrune(date: LocalDate): PrunePlan {
         val todayIso = date.toString()
-        if (store.getString(KEY_LAST_PRUNE_DATE) == todayIso) {
+        val lastPruneRaw = store.getString(KEY_LAST_PRUNE_DATE)
+        if (lastPruneRaw == todayIso) {
+            return PrunePlan(pruneDateIso = null, staleKeys = emptyList())
+        }
+        val lastPruneDate = lastPruneRaw?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (lastPruneDate != null && !date.isAfter(lastPruneDate)) {
             return PrunePlan(pruneDateIso = null, staleKeys = emptyList())
         }
         val cutoffDate = date.minusDays((BlockerStatsCalculator.ROLLING_DAYS - 1).toLong())
@@ -479,12 +735,29 @@ class BlockerStatsPreferences internal constructor(
     companion object {
         const val PREFS_NAME = "short_blocker_stats_prefs"
         private const val KEY_LAST_BLOCKED_EPOCH_MS = "last_blocked_epoch_ms"
+        private const val KEY_LAST_TIME_EPOCH_MS = "last_time_epoch_ms"
+        private const val KEY_LAST_SCROLL_EPOCH_MS = "last_scroll_epoch_ms"
         private const val KEY_LAST_PRUNE_DATE = "last_prune_date"
         private const val PREFIX_DAILY_BLOCKS = "daily_blocks_"
         private const val PREFIX_DAILY_TIME = "daily_time_"
         private const val PREFIX_DAILY_SCROLLS = "daily_scrolls_"
         private const val PREFIX_LEGACY_DAILY_SHORTS = "daily_shorts_"
         private const val PREFIX_HOUR_COUNT = "hour_count_"
+        private const val PREFIX_HOUR_BLOCKS = "hour_blocks_"
+        private const val PREFIX_HOUR_TIME = "hour_time_"
+        private const val PREFIX_HOUR_SCROLLS = "hour_scrolls_"
+
+        private fun saturatingAdd(existing: Int, delta: Int): Int =
+            (existing.coerceAtLeast(0).toLong() + delta.coerceAtLeast(0).toLong())
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+
+        private fun dailyKey(metric: StatsMetric, isoDate: String, target: BlockTarget): String =
+            when (metric) {
+                StatsMetric.BLOCKS -> dailyBlocksKey(isoDate, target)
+                StatsMetric.TIME_SECONDS -> dailyTimeKey(isoDate, target)
+                StatsMetric.SCROLLS -> dailyScrollsKey(isoDate, target)
+            }
 
         private fun dailyBlocksKey(isoDate: String, target: BlockTarget): String =
             "$PREFIX_DAILY_BLOCKS${isoDate}_${target.key}"
@@ -495,6 +768,30 @@ class BlockerStatsPreferences internal constructor(
         private fun dailyScrollsKey(isoDate: String, target: BlockTarget): String =
             "$PREFIX_DAILY_SCROLLS${isoDate}_${target.key}"
 
-        private fun hourCountKey(hour: Int): String = "$PREFIX_HOUR_COUNT$hour"
+        private fun globalHourKey(metric: StatsMetric, hour: Int): String = when (metric) {
+            StatsMetric.BLOCKS -> "$PREFIX_HOUR_COUNT$hour"
+            StatsMetric.TIME_SECONDS -> "$PREFIX_HOUR_TIME$hour"
+            StatsMetric.SCROLLS -> "$PREFIX_HOUR_SCROLLS$hour"
+        }
+
+        private fun targetHourKey(metric: StatsMetric, target: BlockTarget, hour: Int): String =
+            when (metric) {
+                StatsMetric.BLOCKS -> "$PREFIX_HOUR_BLOCKS${target.key}_$hour"
+                StatsMetric.TIME_SECONDS -> "$PREFIX_HOUR_TIME${target.key}_$hour"
+                StatsMetric.SCROLLS -> "$PREFIX_HOUR_SCROLLS${target.key}_$hour"
+            }
+
+        private fun globalLastActivityKey(metric: StatsMetric): String = when (metric) {
+            StatsMetric.BLOCKS -> KEY_LAST_BLOCKED_EPOCH_MS
+            StatsMetric.TIME_SECONDS -> KEY_LAST_TIME_EPOCH_MS
+            StatsMetric.SCROLLS -> KEY_LAST_SCROLL_EPOCH_MS
+        }
+
+        private fun targetLastActivityKey(metric: StatsMetric, target: BlockTarget): String =
+            when (metric) {
+                StatsMetric.BLOCKS -> "last_blocked_${target.key}_epoch_ms"
+                StatsMetric.TIME_SECONDS -> "last_time_${target.key}_epoch_ms"
+                StatsMetric.SCROLLS -> "last_scroll_${target.key}_epoch_ms"
+            }
     }
 }

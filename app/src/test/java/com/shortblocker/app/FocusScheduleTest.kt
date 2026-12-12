@@ -3,6 +3,7 @@ package com.shortblocker.app
 import com.shortblocker.app.data.ActiveBlockDecision
 import com.shortblocker.app.data.BlockReasonType
 import com.shortblocker.app.data.BlockTarget
+import com.shortblocker.app.data.ElapsedTimeSlice
 import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.FocusSchedulePreferences
 import com.shortblocker.app.data.Routine
@@ -17,8 +18,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 
 class FocusScheduleTest {
 
@@ -546,5 +550,299 @@ class FocusScheduleTest {
 
         prefs.deleteRoutine(specialRoutine.id)
         assertTrue(prefs.getRoutines().isEmpty())
+    }
+
+    @Test
+    fun overnightRoutine_respectsDaysOfWeekBoundariesAndSubSecondPrecision() {
+        val mondayOvernight = Routine(
+            id = "r_mon_overnight",
+            name = "Nuit lundi",
+            startMinuteOfDay = 23 * 60 + 30,
+            endMinuteOfDay = 9 * 60,
+            daysOfWeek = setOf(DayOfWeek.MONDAY),
+            targets = setOf(BlockTarget.TIKTOK),
+            enabled = true
+        )
+
+        // Monday 01:00 is inactive because Sunday is NOT selected
+        val monday0100 = LocalDateTime.of(2026, 11, 23, 1, 0, 0)
+        assertFalse(FocusScheduleEngine.isRoutineActive(mondayOvernight, monday0100))
+        assertNull(FocusScheduleEngine.remainingMsInRoutine(mondayOvernight, monday0100))
+
+        // Monday 23:29:59 is inactive (before start)
+        val monday232959 = LocalDateTime.of(2026, 11, 23, 23, 29, 59)
+        assertFalse(FocusScheduleEngine.isRoutineActive(mondayOvernight, monday232959))
+
+        // Monday 23:30:00 is active -> 9h30 remaining
+        val monday233000 = LocalDateTime.of(2026, 11, 23, 23, 30, 0)
+        assertTrue(FocusScheduleEngine.isRoutineActive(mondayOvernight, monday233000))
+        assertEquals(
+            (9 * 60 + 30) * 60_000L,
+            FocusScheduleEngine.remainingMsInRoutine(mondayOvernight, monday233000)
+        )
+
+        // Tuesday 01:00:00 is active -> 8h remaining
+        val tuesday0100 = LocalDateTime.of(2026, 11, 24, 1, 0, 0)
+        assertTrue(FocusScheduleEngine.isRoutineActive(mondayOvernight, tuesday0100))
+        assertEquals(
+            8 * 3_600_000L,
+            FocusScheduleEngine.remainingMsInRoutine(mondayOvernight, tuesday0100)
+        )
+
+        // Sub-second precision near end (08:59:59.250 -> 750ms; 08:59:59.999_500_000 -> clamped to 1ms)
+        val tuesday085959250 = LocalDateTime.of(2026, 11, 24, 8, 59, 59, 250_000_000)
+        assertEquals(750L, FocusScheduleEngine.remainingMsInRoutine(mondayOvernight, tuesday085959250))
+
+        val tuesday0859599995 = LocalDateTime.of(2026, 11, 24, 8, 59, 59, 999_500_000)
+        assertEquals(1L, FocusScheduleEngine.remainingMsInRoutine(mondayOvernight, tuesday0859599995))
+
+        // Tuesday 09:00:00 (exact end) and Tuesday 23:30:00 (Tuesday not selected) are inactive
+        assertFalse(
+            FocusScheduleEngine.isRoutineActive(
+                mondayOvernight,
+                LocalDateTime.of(2026, 11, 24, 9, 0, 0)
+            )
+        )
+        assertFalse(
+            FocusScheduleEngine.isRoutineActive(
+                mondayOvernight,
+                LocalDateTime.of(2026, 11, 24, 23, 30, 0)
+            )
+        )
+
+        // Adding Sunday makes Monday 01:00 active
+        val sundayAndMonday = mondayOvernight.copy(daysOfWeek = setOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY))
+        assertTrue(FocusScheduleEngine.isRoutineActive(sundayAndMonday, monday0100))
+        assertEquals(
+            8 * 3_600_000L,
+            FocusScheduleEngine.remainingMsInRoutine(sundayAndMonday, monday0100)
+        )
+
+        // remainingMsInSlot sub-second precision across midnight
+        val overnightSlot = TimeSlot.fromHoursAndMinutes(23, 30, 9, 0)
+        assertEquals(750L, FocusScheduleEngine.remainingMsInSlot(LocalTime.of(8, 59, 59, 250_000_000), overnightSlot))
+        assertEquals(
+            60_000L + 9 * 3_600_000L,
+            FocusScheduleEngine.remainingMsInSlot(LocalTime.of(23, 59, 0), overnightSlot)
+        )
+    }
+
+    @Test
+    fun splitElapsedSecondsAcrossBoundaries_splitsAtHourAndMidnightBoundaries() {
+        val utc = ZoneId.of("UTC")
+
+        assertTrue(
+            FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(
+                endEpochMs = 1_000_000L,
+                totalSeconds = 0,
+                zoneId = utc
+            ).isEmpty()
+        )
+        assertTrue(
+            FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(
+                endEpochMs = 1_000_000L,
+                totalSeconds = -10,
+                zoneId = utc
+            ).isEmpty()
+        )
+
+        // Single-hour slice: 14:30:00Z -> 14:30:25Z
+        val singleEnd = Instant.parse("2026-11-29T14:30:25Z").toEpochMilli()
+        assertEquals(
+            listOf(ElapsedTimeSlice(LocalDate.of(2026, 11, 29), 14, 25)),
+            FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(singleEnd, 25, utc)
+        )
+
+        // Hour-boundary split: 14:59:30Z -> 15:00:20Z (50s total = 30s + 20s)
+        val hourEnd = Instant.parse("2026-11-29T15:00:20Z").toEpochMilli()
+        assertEquals(
+            listOf(
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 29), 14, 30),
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 29), 15, 20)
+            ),
+            FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(hourEnd, 50, utc)
+        )
+
+        // Midnight-boundary split: 2026-11-29T23:59:15Z -> 2026-11-30T00:00:45Z (90s total = 45s + 45s)
+        val midnightEnd = Instant.parse("2026-11-30T00:00:45Z").toEpochMilli()
+        assertEquals(
+            listOf(
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 29), 23, 45),
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 30), 0, 45)
+            ),
+            FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(midnightEnd, 90, utc)
+        )
+
+        // Multi-hour span across midnight: 2026-11-29T23:46:40Z -> 2026-11-30T01:10:00Z (5000s = 800s + 3600s + 600s)
+        val multiEnd = Instant.parse("2026-11-30T01:10:00Z").toEpochMilli()
+        assertEquals(
+            listOf(
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 29), 23, 800),
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 30), 0, 3_600),
+                ElapsedTimeSlice(LocalDate.of(2026, 11, 30), 1, 600)
+            ),
+            FocusScheduleEngine.splitElapsedSecondsAcrossBoundaries(multiEnd, 5_000, utc)
+        )
+    }
+
+    @Test
+    fun computeTargetCardState_populatesStructuredFieldsAndRefreshDelays() {
+        val monday1000 = LocalDateTime.of(2026, 11, 23, 10, 0, 0)
+        val nowMs = 5_000_000L
+        val activeRoutine = Routine(
+            id = "r_active",
+            name = "Cours",
+            startMinuteOfDay = 8 * 60 + 30,
+            endMinuteOfDay = 12 * 60,
+            daysOfWeek = setOf(DayOfWeek.MONDAY),
+            targets = setOf(BlockTarget.TIKTOK),
+            enabled = true
+        )
+        val futureRoutine = Routine(
+            id = "r_future",
+            name = "Soir",
+            startMinuteOfDay = 21 * 60,
+            endMinuteOfDay = 23 * 60,
+            daysOfWeek = setOf(DayOfWeek.MONDAY),
+            targets = setOf(BlockTarget.TIKTOK),
+            enabled = true
+        )
+
+        val lockedPomodoro = FocusScheduleEngine.computeTargetCardState(
+            target = BlockTarget.TIKTOK,
+            isManualEnabled = false,
+            focusEndEpochMs = nowMs + 25 * 60_000L,
+            routines = listOf(activeRoutine),
+            dailyLimitMinutes = 10,
+            consumedSecondsToday = 600,
+            nowEpochMs = nowMs,
+            nowDateTime = monday1000
+        )
+        assertEquals(25 * 60_000L, lockedPomodoro.remainingMs)
+        assertNull(lockedPomodoro.nextLockDateTime)
+
+        val lockedRoutine = FocusScheduleEngine.computeTargetCardState(
+            target = BlockTarget.TIKTOK,
+            isManualEnabled = false,
+            focusEndEpochMs = 0L,
+            routines = listOf(activeRoutine),
+            dailyLimitMinutes = 10,
+            consumedSecondsToday = 600,
+            nowEpochMs = nowMs,
+            nowDateTime = monday1000
+        )
+        assertEquals(2 * 3_600_000L, lockedRoutine.remainingMs)
+        assertNull(lockedRoutine.nextLockDateTime)
+
+        val lockedQuota = FocusScheduleEngine.computeTargetCardState(
+            target = BlockTarget.TIKTOK,
+            isManualEnabled = false,
+            focusEndEpochMs = 0L,
+            routines = listOf(futureRoutine),
+            dailyLimitMinutes = 10,
+            consumedSecondsToday = 600,
+            nowEpochMs = nowMs,
+            nowDateTime = monday1000
+        )
+        assertNull(lockedQuota.remainingMs)
+        assertNull(lockedQuota.nextLockDateTime)
+
+        val offQuotaRemaining = FocusScheduleEngine.computeTargetCardState(
+            target = BlockTarget.TIKTOK,
+            isManualEnabled = false,
+            focusEndEpochMs = 0L,
+            routines = listOf(futureRoutine),
+            dailyLimitMinutes = 15,
+            consumedSecondsToday = 300,
+            nowEpochMs = nowMs,
+            nowDateTime = monday1000
+        )
+        assertEquals(10 * 60_000L, offQuotaRemaining.remainingMs)
+        assertNull(offQuotaRemaining.nextLockDateTime)
+
+        val offNextLock = FocusScheduleEngine.computeTargetCardState(
+            target = BlockTarget.TIKTOK,
+            isManualEnabled = false,
+            focusEndEpochMs = 0L,
+            routines = listOf(futureRoutine),
+            dailyLimitMinutes = 0,
+            consumedSecondsToday = 0,
+            nowEpochMs = nowMs,
+            nowDateTime = monday1000
+        )
+        assertNull(offNextLock.remainingMs)
+        assertEquals(LocalDateTime.of(2026, 11, 23, 21, 0), offNextLock.nextLockDateTime)
+
+        // Refresh delay: active routine >60s ticks on minute boundary; <=60s ticks <=1s; upcoming routine ticks at start
+        assertEquals(
+            45_000L,
+            FocusScheduleEngine.computeNextRefreshDelayMs(
+                routines = listOf(activeRoutine),
+                focusEndEpochMs = 0L,
+                dailyLimitsMinutes = emptyMap(),
+                nowEpochMs = nowMs,
+                nowDateTime = LocalDateTime.of(2026, 11, 23, 10, 0, 15)
+            )
+        )
+        assertEquals(
+            1_000L,
+            FocusScheduleEngine.computeNextRefreshDelayMs(
+                routines = listOf(activeRoutine),
+                focusEndEpochMs = 0L,
+                dailyLimitsMinutes = emptyMap(),
+                nowEpochMs = nowMs,
+                nowDateTime = LocalDateTime.of(2026, 11, 23, 11, 59, 30)
+            )
+        )
+        assertEquals(
+            15 * 60_000L,
+            FocusScheduleEngine.computeNextRefreshDelayMs(
+                routines = listOf(futureRoutine),
+                focusEndEpochMs = 0L,
+                dailyLimitsMinutes = emptyMap(),
+                nowEpochMs = nowMs,
+                nowDateTime = LocalDateTime.of(2026, 11, 23, 20, 45, 0)
+            )
+        )
+
+        // Days summary & Pomodoro countdown helpers
+        assertEquals("Tous les jours", FocusScheduleEngine.formatDaysSummary(DayOfWeek.entries.toSet()))
+        assertEquals(
+            "Lun - Ven",
+            FocusScheduleEngine.formatDaysSummary(
+                setOf(
+                    DayOfWeek.MONDAY,
+                    DayOfWeek.TUESDAY,
+                    DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY,
+                    DayOfWeek.FRIDAY
+                )
+            )
+        )
+        assertEquals("Week-end", FocusScheduleEngine.formatDaysSummary(setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)))
+        assertEquals("Lun, Jeu", FocusScheduleEngine.formatDaysSummary(setOf(DayOfWeek.THURSDAY, DayOfWeek.MONDAY)))
+        assertEquals("25:00", FocusScheduleEngine.formatPomodoroCountdown(25 * 60_000L))
+        assertEquals("1:05:00", FocusScheduleEngine.formatPomodoroCountdown(65 * 60_000L))
+    }
+
+    @Test
+    fun focusPreferences_v1MigrationMergesTargetsOnIdCollision() {
+        val store = InMemoryFocusStore()
+        // Pre-seed an existing V2 entry with the deterministic migrated ID for 08:30-12:00 (510_720)
+        store.seedString(
+            FocusSchedulePreferences.KEY_ROUTINES_V2,
+            "migrated_510_720|Focus matin|510|720|1,2,3,4,5,6,7|tiktok|1"
+        )
+        store.seedString("routines_instagram_reels", "08:30-12:00")
+
+        val prefs = FocusSchedulePreferences(store)
+        val routines = prefs.getRoutines()
+
+        assertEquals(1, routines.size)
+        val merged = routines.single()
+        assertEquals("migrated_510_720", merged.id)
+        assertEquals("Focus matin", merged.name)
+        assertEquals(setOf(BlockTarget.TIKTOK, BlockTarget.INSTAGRAM_REELS), merged.targets)
+        assertFalse(store.allKeys().contains("routines_instagram_reels"))
     }
 }

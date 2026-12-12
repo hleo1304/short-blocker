@@ -6,17 +6,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,7 +31,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -39,6 +39,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,10 +47,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,6 +128,22 @@ private val ROUTINE_PRESETS = listOf(
     )
 )
 
+private val ROUTINE_PRESET_ROWS: List<List<RoutinePreset>> = ROUTINE_PRESETS.chunked(2)
+
+private val ALL_TARGET_INFO_ROWS: List<List<TargetUiInfo>> = allTargetUiInfos().chunked(2)
+
+private val POMODORO_DURATIONS: List<Pair<Int, Int>> = listOf(
+    25 to R.string.focus_duration_25,
+    60 to R.string.focus_duration_60,
+    90 to R.string.focus_duration_90
+)
+
+private val DAY_SHORTCUTS: List<Pair<Int, Set<DayOfWeek>>> = listOf(
+    R.string.focus_days_weekdays to WEEKDAYS_SET,
+    R.string.focus_days_weekend to WEEKEND_SET,
+    R.string.focus_days_all to ALL_DAYS_SET
+)
+
 private enum class TimePickerField {
     START,
     END
@@ -169,17 +191,21 @@ fun FocusTabContent(
             onToggleExpanded = { routinesExpanded = !routinesExpanded },
             badgeText = routines.size.takeIf { it > 0 }?.toString(),
             trailingAction = {
+                val addRoutineCd = stringResource(R.string.focus_add_routine_cd)
                 Surface(
                     onClick = {
                         editingRoutine = null
                         showRoutineDialog = true
                     },
+                    modifier = Modifier
+                        .size(30.dp)
+                        .semantics { contentDescription = addRoutineCd },
                     shape = RoundedCornerShape(8.dp),
                     color = Color.Transparent,
                     border = BorderStroke(1.dp, PureBlack)
                 ) {
                     Box(
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -203,7 +229,9 @@ fun FocusTabContent(
             )
         }
 
-        val activeLimitsCount = dailyLimitsMinutes.values.count { it > 0 }
+        val activeLimitsCount = remember(dailyLimitsMinutes) {
+            dailyLimitsMinutes.values.count { it > 0 }
+        }
         AccordionSectionCard(
             title = stringResource(R.string.focus_section_limits_title),
             expanded = limitsExpanded,
@@ -310,7 +338,8 @@ private fun AccordionSectionCard(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (!badgeText.isNullOrBlank()) {
                             Surface(
@@ -324,11 +353,14 @@ private fun AccordionSectionCard(
                                     lineHeight = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -375,13 +407,21 @@ private fun RoutinesSectionBody(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         routines.forEachIndexed { index, routine ->
-            RoutineRow(
-                routine = routine,
-                onClick = { onEditRoutine(routine) },
-                onToggleEnabled = { enabled -> onToggleRoutineEnabled(routine.id, enabled) }
-            )
-            if (index < routines.lastIndex) {
-                MonochromeDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            key(routine.id) {
+                val onEdit = remember(routine, onEditRoutine) {
+                    { onEditRoutine(routine) }
+                }
+                val onToggle = remember(routine.id, onToggleRoutineEnabled) {
+                    { enabled: Boolean -> onToggleRoutineEnabled(routine.id, enabled) }
+                }
+                RoutineRow(
+                    routine = routine,
+                    onClick = onEdit,
+                    onToggleEnabled = onToggle
+                )
+                if (index < routines.lastIndex) {
+                    MonochromeDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                }
             }
         }
     }
@@ -393,9 +433,21 @@ private fun RoutineRow(
     onClick: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val contentAlpha = if (routine.enabled) 1f else 0.45f
     val targetInfos = remember(routine.targets) {
         allTargetUiInfos().filter { it.target in routine.targets }
+    }
+    val scheduleSummary = remember(
+        routine.startMinuteOfDay,
+        routine.endMinuteOfDay,
+        routine.daysOfWeek,
+        configuration
+    ) {
+        "${routine.formatTimeRange()}  |  ${
+            FocusScheduleEngine.formatDaysSummary(context, routine.daysOfWeek)
+        }"
     }
 
     Surface(
@@ -423,9 +475,6 @@ private fun RoutineRow(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                val scheduleSummary = "${routine.formatTimeRange()}  |  ${
-                    FocusScheduleEngine.formatDaysSummary(routine.daysOfWeek)
-                }"
                 Text(
                     text = scheduleSummary,
                     color = PureBlack.copy(alpha = if (routine.enabled) 0.7f else 0.4f),
@@ -471,16 +520,22 @@ private fun DailyLimitsSectionBody(
     consumedSecondsToday: Map<BlockTarget, Int>,
     onSelectTarget: (BlockTarget) -> Unit
 ) {
+    val context = LocalContext.current
+    LocalConfiguration.current
     val rows = allTargetUiInfos()
     Column(modifier = Modifier.fillMaxWidth()) {
         rows.forEachIndexed { index, info ->
-            val limitMinutes = dailyLimitsMinutes[info.target] ?: 0
-            val consumedSeconds = consumedSecondsToday[info.target] ?: 0
+            key(info.target) {
+                val limitMinutes = dailyLimitsMinutes[info.target] ?: 0
+                val consumedSeconds = consumedSecondsToday[info.target] ?: 0
+                val onRowClick = remember(info.target, onSelectTarget) {
+                    { onSelectTarget(info.target) }
+                }
 
-            Surface(
-                onClick = { onSelectTarget(info.target) },
-                color = Color.Transparent
-            ) {
+                Surface(
+                    onClick = onRowClick,
+                    color = Color.Transparent
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -514,7 +569,7 @@ private fun DailyLimitsSectionBody(
                                 Text(
                                     text = stringResource(
                                         R.string.focus_limit_consumed_format,
-                                        BlockerStatsCalculator.formatDurationReadable(consumedSeconds),
+                                        BlockerStatsCalculator.formatDurationReadable(context, consumedSeconds),
                                         limitMinutes
                                     ),
                                     color = PureBlack.copy(alpha = 0.65f),
@@ -559,6 +614,7 @@ private fun DailyLimitsSectionBody(
             if (index < rows.lastIndex) {
                 MonochromeDivider(modifier = Modifier.padding(horizontal = 16.dp))
             }
+            }
         }
     }
 }
@@ -598,7 +654,8 @@ private fun PomodoroSectionBody(
                 color = PureBlack.copy(alpha = 0.65f),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
             )
 
             Button(
@@ -616,7 +673,9 @@ private fun PomodoroSectionBody(
                 Text(
                     text = stringResource(R.string.focus_pomodoro_stop),
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         } else {
@@ -624,12 +683,7 @@ private fun PomodoroSectionBody(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val durations = listOf(
-                    25 to R.string.focus_duration_25,
-                    60 to R.string.focus_duration_60,
-                    90 to R.string.focus_duration_90
-                )
-                durations.forEach { (minutes, labelRes) ->
+                POMODORO_DURATIONS.forEach { (minutes, labelRes) ->
                     val selected = selectedMinutes == minutes
                     Surface(
                         onClick = { onSelectMinutes(minutes) },
@@ -639,7 +693,7 @@ private fun PomodoroSectionBody(
                         border = BorderStroke(1.dp, PureBlack)
                     ) {
                         Box(
-                            modifier = Modifier.padding(vertical = 9.dp),
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -649,7 +703,8 @@ private fun PomodoroSectionBody(
                                 lineHeight = 16.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -670,7 +725,9 @@ private fun PomodoroSectionBody(
                 Text(
                     text = stringResource(R.string.focus_pomodoro_start),
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -678,7 +735,8 @@ private fun PomodoroSectionBody(
                 text = stringResource(R.string.focus_pomodoro_hint),
                 color = PureBlack.copy(alpha = 0.6f),
                 fontSize = 11.sp,
-                lineHeight = 15.sp
+                lineHeight = 15.sp,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -708,7 +766,7 @@ private fun RoutineEditorDialog(
         mutableStateOf(initialRoutine?.targets ?: BlockTarget.entries.toSet())
     }
     var errorMessageRes by remember(initialRoutine) { mutableStateOf<Int?>(null) }
-    var activeTimePickerField by remember { mutableStateOf<TimePickerField?>(null) }
+    var activeTimePickerField by remember(initialRoutine) { mutableStateOf<TimePickerField?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -716,6 +774,7 @@ private fun RoutineEditorDialog(
     ) {
         Surface(
             modifier = Modifier
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             shape = RoundedCornerShape(14.dp),
@@ -734,6 +793,8 @@ private fun RoutineEditorDialog(
                     color = PureBlack,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
                 )
 
@@ -749,7 +810,7 @@ private fun RoutineEditorDialog(
                     SectionHeader(title = stringResource(R.string.focus_routine_presets_label))
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ROUTINE_PRESETS.chunked(2).forEach { rowPresets ->
+                        ROUTINE_PRESET_ROWS.forEach { rowPresets ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -878,7 +939,7 @@ private fun RoutineEditorDialog(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = BlockerStatsCalculator.frenchDayInitial(day),
+                                        text = stringResource(BlockerStatsCalculator.dayInitialRes(day)),
                                         color = if (selected) PureWhite else PureBlack,
                                         fontSize = 13.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -894,12 +955,7 @@ private fun RoutineEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val dayShortcuts = listOf(
-                            R.string.focus_days_weekdays to WEEKDAYS_SET,
-                            R.string.focus_days_weekend to WEEKEND_SET,
-                            R.string.focus_days_all to ALL_DAYS_SET
-                        )
-                        dayShortcuts.forEach { (labelRes, daySet) ->
+                        DAY_SHORTCUTS.forEach { (labelRes, daySet) ->
                             val active = selectedDays == daySet
                             Surface(
                                 onClick = {
@@ -934,7 +990,12 @@ private fun RoutineEditorDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        SectionHeader(title = stringResource(R.string.focus_routine_apps_label))
+                        SectionHeader(
+                            title = stringResource(R.string.focus_routine_apps_label),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
                         val allSelected = selectedTargets.size == BlockTarget.entries.size
                         TextButton(
                             onClick = {
@@ -958,13 +1019,16 @@ private fun RoutineEditorDialog(
                                 color = PureBlack,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                textDecoration = TextDecoration.Underline
+                                textDecoration = TextDecoration.Underline,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        allTargetUiInfos().chunked(2).forEach { pair ->
+                        ALL_TARGET_INFO_ROWS.forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -986,9 +1050,9 @@ private fun RoutineEditorDialog(
                                         border = BorderStroke(1.dp, PureBlack)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = info.iconRes),
@@ -999,7 +1063,7 @@ private fun RoutineEditorDialog(
                                             Text(
                                                 text = stringResource(info.labelRes),
                                                 color = if (selected) PureWhite else PureBlack,
-                                                fontSize = 13.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1011,9 +1075,9 @@ private fun RoutineEditorDialog(
                         }
                     }
 
-                    if (errorMessageRes != null) {
+                    errorMessageRes?.let { errRes ->
                         Text(
-                            text = stringResource(errorMessageRes!!),
+                            text = stringResource(errRes),
                             color = PureBlack,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1026,13 +1090,15 @@ private fun RoutineEditorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (initialRoutine != null) {
                         TextButton(
                             onClick = { onDelete(initialRoutine.id) },
+                            modifier = Modifier.weight(1f, fill = false),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             colors = ButtonDefaults.textButtonColors(
                                 contentColor = PureBlack.copy(alpha = 0.7f)
                             )
@@ -1041,7 +1107,10 @@ private fun RoutineEditorDialog(
                                 text = stringResource(R.string.focus_routine_delete),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                textDecoration = TextDecoration.Underline
+                                textDecoration = TextDecoration.Underline,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     } else {
@@ -1050,16 +1119,20 @@ private fun RoutineEditorDialog(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TextButton(
                             onClick = onDismiss,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = PureBlack)
                         ) {
                             Text(
                                 text = stringResource(R.string.focus_picker_cancel),
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -1097,6 +1170,7 @@ private fun RoutineEditorDialog(
                                 }
                             },
                             shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PureBlack,
                                 contentColor = PureWhite
@@ -1106,7 +1180,10 @@ private fun RoutineEditorDialog(
                             Text(
                                 text = stringResource(R.string.focus_routine_save),
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1165,13 +1242,16 @@ private fun TimeCardButton(
                 text = label,
                 color = PureBlack.copy(alpha = 0.6f),
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "%02d:%02d".format(Locale.ROOT, minuteOfDay / 60, minuteOfDay % 60),
                 color = PureBlack,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }
@@ -1211,6 +1291,11 @@ private fun MonochromeTimePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .widthIn(max = 400.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = PureWhite,
         titleContentColor = PureBlack,
         textContentColor = PureBlack,
@@ -1219,12 +1304,16 @@ private fun MonochromeTimePickerDialog(
             Text(
                 text = title,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         text = {
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
                 TimePicker(
@@ -1246,7 +1335,9 @@ private fun MonochromeTimePickerDialog(
                 Text(
                     text = stringResource(R.string.focus_time_picker_confirm),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         },
@@ -1258,14 +1349,15 @@ private fun MonochromeTimePickerDialog(
                 Text(
                     text = stringResource(R.string.focus_picker_cancel),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DailyLimitDialog(
     target: BlockTarget,
@@ -1276,7 +1368,7 @@ private fun DailyLimitDialog(
     val info = remember(target) { targetUiInfoFor(target) }
     val presets = DailyQuotaPreferences.PRESET_MINUTES
     var selectedLimit by remember(target, currentLimitMinutes) {
-        mutableIntStateOf(currentLimitMinutes.coerceAtLeast(0))
+        mutableIntStateOf(if (currentLimitMinutes in presets) currentLimitMinutes else 0)
     }
     var customInput by remember(target, currentLimitMinutes) {
         mutableStateOf(
@@ -1287,7 +1379,7 @@ private fun DailyLimitDialog(
             }
         )
     }
-    var customError by remember(target) { mutableStateOf(false) }
+    var customError by remember(target, currentLimitMinutes) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1311,20 +1403,26 @@ private fun DailyLimitDialog(
                         text = stringResource(R.string.focus_limit_dialog_subtitle),
                         color = PureBlack.copy(alpha = 0.6f),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = stringResource(info.labelRes),
                         color = PureBlack,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 SectionHeader(title = stringResource(R.string.focus_limit_presets_label))
@@ -1355,6 +1453,8 @@ private fun DailyLimitDialog(
                                 color = if (isSelected) PureWhite else PureBlack,
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
                         }
@@ -1431,7 +1531,9 @@ private fun DailyLimitDialog(
                 Text(
                     text = stringResource(R.string.focus_routine_save),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         },
@@ -1443,19 +1545,11 @@ private fun DailyLimitDialog(
                 Text(
                     text = stringResource(R.string.focus_picker_cancel),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
     )
 }
-
-@Composable
-private fun monochromeSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = PureWhite,
-    checkedTrackColor = PureBlack,
-    checkedBorderColor = PureBlack,
-    uncheckedThumbColor = PureBlack,
-    uncheckedTrackColor = Color.Transparent,
-    uncheckedBorderColor = PureBlack
-)

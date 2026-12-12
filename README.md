@@ -7,6 +7,12 @@
 </p>
 
 <p align="center">
+  <a href="https://hleo1304.github.io/short-blocker/"><strong>Website</strong></a>
+  |
+  <a href="https://hleo1304.github.io/short-blocker/privacy.html"><strong>Privacy Policy</strong></a>
+</p>
+
+<p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-000000?style=flat-square" />
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-000000?style=flat-square" />
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-000000?style=flat-square" />
@@ -114,10 +120,24 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## Showcase Website & GitHub Pages Deployment
+
+The static showcase website (`website/`) is deployed automatically to GitHub Pages via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main` touching `website/**`:
+
+- **Website**: [`https://hleo1304.github.io/short-blocker/`](https://hleo1304.github.io/short-blocker/)
+- **Privacy Policy**: [`https://hleo1304.github.io/short-blocker/privacy.html`](https://hleo1304.github.io/short-blocker/privacy.html)
+
+To enable GitHub Pages on the repository (2 clicks):
+
+1. Open **Settings -> Pages** on GitHub.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+
+---
+
 ## Legal, Privacy & Trademarks
 
 - **Copyright & License**: Copyright © 2026 **hleo1304**. All Rights Reserved. See [`LICENSE`](LICENSE) — source code is visible for inspection and the APK is provided strictly for personal, non-commercial use. Redistribution or commercial use without prior written consent is prohibited.
-- **Privacy**: Short Blocker operates locally with zero data collection, zero telemetry, and zero background network activity (`INTERNET` is used solely on app launch to read `version.json` from GitHub Releases). See [`PRIVACY.md`](PRIVACY.md).
+- **Privacy**: Short Blocker operates locally with zero data collection, zero telemetry, and zero background network activity (`INTERNET` is used solely on app launch to read `version.json` from GitHub Releases). See [`PRIVACY.md`](PRIVACY.md) or the [online Privacy Policy](https://hleo1304.github.io/short-blocker/privacy.html) ([Website](https://hleo1304.github.io/short-blocker/)).
 - **Third-Party Notices**: Open-source libraries used in this project (Kotlin, Jetpack Compose, AndroidX, Material 3) are listed with their licenses in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Trademarks & Non-Affiliation**: Short Blocker is an independent project and is **not affiliated with, endorsed by, sponsored by, or connected to**:
   - **Meta Platforms, Inc.** (Instagram, Reels),

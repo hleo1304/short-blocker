@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Politique de confidentialité - Short Blocker</title>
+  <meta name="description" content="Politique de confidentialité officielle de Short Blocker : zéro collecte de données, zéro télémétrie, traitement strictement local sur Android.">
+  <meta name="theme-color" content="#000000">
+  <link rel="canonical" href="https://hleo1304.github.io/short-blocker/privacy.html">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:site_name" content="Short Blocker">
+  <meta property="og:url" content="https://hleo1304.github.io/short-blocker/privacy.html">
+  <meta property="og:title" content="Politique de confidentialité - Short Blocker">
+  <meta property="og:description" content="Short Blocker est conçu selon une architecture strictement locale : aucune donnée personnelle ne quitte votre appareil.">
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./index.html">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#000000"/>
+          <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+          <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+        </svg>
+        <span>Short Blocker</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Ouvrir le menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+
+      <nav id="nav-menu" class="nav-links" aria-label="Navigation principale">
+        <a href="./index.html#fonctionnalites">Fonctionnalités</a>
+        <a href="./index.html#installation">Installation</a>
+        <a href="./privacy.html" aria-current="page">Confidentialité</a>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk">Télécharger l'APK</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="privacy-main">
+    <div class="container">
+      <header class="privacy-header">
+        <span class="section-eyebrow">Confidentialité</span>
+        <h1>Politique de confidentialité</h1>
+        <p class="hero-subtitle">Dernière mise à jour : 2026 - Application Android 8.0+ (API 26+).</p>
+      </header>
+
+      <div class="privacy-callout">
+        <p>
+          <strong>Engagement local :</strong> Short Blocker est conçu selon une architecture stricte de protection de la vie privée dès la conception (privacy-by-design) et 100 % locale (local-first). Vos données personnelles ne quittent jamais votre appareil.
+        </p>
+      </div>
+
+      <article class="privacy-article">
+        <section class="privacy-section">
+          <h2>1. Zéro collecte de données</h2>
+          <p>Short Blocker ne collecte, ne stocke à distance, ne transmet, ne partage et ne vend aucune donnée personnelle ou statistique d'utilisation :</p>
+          <ul>
+            <li><strong>0 collecte de données :</strong> aucun compte utilisateur, aucun identifiant publicitaire, aucun historique de navigation ou de visionnage exporté.</li>
+            <li><strong>0 télémétrie ni outil d'analyse :</strong> aucun module de rapport de plantage, aucun SDK de suivi et aucune publicité.</li>
+            <li><strong>0 serveur tiers :</strong> Short Blocker n'exploite aucun serveur backend ni serveur d'analyse.</li>
+          </ul>
+        </section>
+
+        <section class="privacy-section">
+          <h2>2. Usage strictement local de <code>AccessibilityService</code></h2>
+          <p>
+            Short Blocker utilise l'API Android <code>AccessibilityService</code> exclusivement sur votre appareil afin de :
+          </p>
+          <ul>
+            <li>Détecter l'ouverture d'un flux vidéo court (<strong>Instagram Reels</strong>, <strong>YouTube Shorts</strong> ou <strong>TikTok</strong>) ou le lancement d'un jeu bloqué (<strong>Brawl Stars</strong>, <strong>Clash of Clans</strong> ou <strong>Clash Royale</strong>) que vous avez explicitement activé.</li>
+            <li>Vous rediriger immédiatement hors de ce flux (retour vers l'onglet Accueil, action Retour du système ou retour à l'écran d'accueil du téléphone).</li>
+          </ul>
+          <p>Garanties techniques d'exécution :</p>
+          <ul>
+            <li>Le service restreint dynamiquement <code>packageNames</code> et <code>eventTypes</code> aux seules applications dont l'interrupteur est activé.</li>
+            <li>Les vérifications de nœuds d'interface sont transitoires, effectuées uniquement en mémoire vive (RAM) et recyclées immédiatement : rien n'est journalisé, conservé ou lu depuis vos messages personnels, mots de passe ou applications non liées.</li>
+            <li>Vos préférences d'interrupteurs, routines et minuteurs Pomodoro Focus ainsi que vos statistiques locales sur 7 jours sont stockés uniquement dans les <code>SharedPreferences</code> locales de votre appareil.</li>
+            <li>Le service <code>AccessibilityService</code> n'effectue aucune activité réseau et ne crée ni alarme persistante ni tâche périodique en arrière-plan.</li>
+          </ul>
+        </section>
+
+        <section class="privacy-section">
+          <h2>3. Usage unique et transparent de la permission <code>INTERNET</code></h2>
+          <p>
+            Le fichier <code>AndroidManifest.xml</code> déclare <code>android.permission.INTERNET</code> pour un unique objectif transparent :
+          </p>
+          <ul>
+            <li><strong>Vérification de version à la demande à l'ouverture de l'application :</strong> une seule fois au chargement de l'écran principal, l'application exécute une requête <code>GET</code> en lecture seule (délai maximal de 3 secondes) vers GitHub Releases (<code>https://github.com/hleo1304/short-blocker/releases/latest/download/version.json</code>) afin de comparer <code>versionCode</code> avec la version installée.</li>
+            <li><strong>Aucune donnée transmise :</strong> aucun identifiant d'appareil, aucune donnée utilisateur, aucune statistique d'usage et aucun paramètre de requête ne sont envoyés.</li>
+            <li><strong>Aucune tâche réseau en arrière-plan :</strong> aucun <code>WorkManager</code>, aucun <code>JobScheduler</code>, aucune interrogation périodique et zéro consommation de batterie lorsque l'application est fermée.</li>
+            <li><strong>Absence de <code>REQUEST_INSTALL_PACKAGES</code> :</strong> si une mise à jour est disponible, toucher le lien ouvre simplement la page officielle GitHub Releases dans votre navigateur système via <code>Intent.ACTION_VIEW</code>.</li>
+          </ul>
+        </section>
+
+        <section class="privacy-section">
+          <h2>4. Contact et code source</h2>
+          <p>
+            Pour toute question concernant cette politique de confidentialité ou l'architecture de l'application, vous pouvez consulter le code source public ou ouvrir un ticket sur le dépôt officiel :
+            <a href="https://github.com/hleo1304/short-blocker/issues" target="_blank" rel="noopener noreferrer">github.com/hleo1304/short-blocker/issues</a>.
+          </p>
+        </section>
+      </article>
+
+      <div class="privacy-back">
+        <a class="btn btn-secondary btn-sm" href="./index.html">Retour à l'accueil</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand-link" href="./index.html">
+          <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="#000000"/>
+            <rect x="20" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+            <rect x="37" y="18" width="7" height="28" rx="2" fill="#FFFFFF"/>
+          </svg>
+          <span>Short Blocker</span>
+        </a>
+        <p class="footer-tagline">Bloqueur Android minimaliste, sans publicité et strictement local.</p>
+      </div>
+
+      <div class="footer-links" aria-label="Liens utiles">
+        <a href="https://github.com/hleo1304/short-blocker" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a data-release-page href="https://github.com/hleo1304/short-blocker/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="./privacy.html">Confidentialité</a>
+      </div>
+
+      <div class="footer-legal">
+        <p>Copyright 2026 hleo1304 - usage personnel uniquement. Code source visible pour inspection.</p>
+        <p>
+          Projet indépendant, non affilié et non approuvé par Meta Platforms, Inc. (Instagram, Reels), Google LLC (YouTube, YouTube Shorts, Android), ByteDance Ltd. (TikTok) ni Supercell Oy (Brawl Stars, Clash of Clans, Clash Royale).
+        </p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

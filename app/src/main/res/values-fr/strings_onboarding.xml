@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_step_format">%1$d / %2$d</string>
+    <string name="onboarding_action_skip">Passer</string>
+    <string name="onboarding_action_back">Retour</string>
+    <string name="onboarding_action_next">Suivant</string>
+    <string name="onboarding_action_finish">Terminer</string>
+
+    <string name="onboarding_welcome_eyebrow">BIENVENUE</string>
+    <string name="onboarding_welcome_title">Gardez le contrôle sur vos écrans</string>
+    <string name="onboarding_welcome_subtitle">Short Blocker coupe le défilement infini sans bloquer ce dont vous avez vraiment besoin.</string>
+    <string name="onboarding_welcome_blocked_title">Cibles bloquées</string>
+    <string name="onboarding_welcome_blocked_body">Instagram Reels, YouTube Shorts, TikTok et les jeux mobiles sélectionnés.</string>
+    <string name="onboarding_welcome_preserved_title">Expérience préservée</string>
+    <string name="onboarding_welcome_preserved_body">Messages privés, fils d\'actualité, abonnements, recherche et vidéos longues restent accessibles.</string>
+    <string name="onboarding_welcome_focus_title">Quotas quotidiens et routines</string>
+    <string name="onboarding_welcome_focus_body">Définissez des limites journalières, des plages horaires automatiques et des sessions Pomodoro par app.</string>
+
+    <string name="onboarding_disclosure_eyebrow">CONFIDENTIALITÉ</string>
+    <string name="onboarding_disclosure_title">Comment fonctionne le service</string>
+    <string name="onboarding_disclosure_subtitle">Short Blocker utilise l\'AccessibilityService d\'Android uniquement pour détecter lorsqu\'un flux de vidéos courtes ou un jeu ciblé est affiché.</string>
+    <string name="onboarding_disclosure_local_title">Traitement 100% local en mémoire</string>
+    <string name="onboarding_disclosure_local_body">L\'analyse reste strictement en mémoire sur votre appareil et n\'est jamais enregistrée ni partagée.</string>
+    <string name="onboarding_disclosure_zero_data_title">Zéro donnée collectée ou transmise</string>
+    <string name="onboarding_disclosure_zero_data_body">Aucun message, historique, donnée personnelle ou journal n\'est jamais envoyé hors de votre téléphone.</string>
+    <string name="onboarding_disclosure_control_title">Désactivable à tout moment</string>
+    <string name="onboarding_disclosure_control_body">Vous pouvez suspendre les cibles dans l\'app ou couper le service à tout instant dans les paramètres Android.</string>
+
+    <string name="onboarding_activation_eyebrow">ACTIVATION</string>
+    <string name="onboarding_activation_title">Activer la protection en 2 étapes</string>
+    <string name="onboarding_activation_subtitle">Suivez les étapes ci-dessous pour activer le service. Au retour sur l\'app, l\'accueil se fermera automatiquement.</string>
+    <string name="onboarding_activation_status_label">État du service</string>
+    <string name="onboarding_activation_status_inactive">Inactif</string>
+    <string name="onboarding_activation_status_active">Actif</string>
+
+    <string name="onboarding_step1_badge">ÉTAPE 1</string>
+    <string name="onboarding_step1_title">Paramètres restreints (Android 13+ / Samsung)</string>
+    <string name="onboarding_step1_body">Si l\'APK a été installé manuellement et que le bouton d\'accessibilité est grisé : appuyez une fois sur Short Blocker dans Accessibilité, ouvrez la fiche de l\'app ci-dessous, ouvrez le menu en haut à droite puis sélectionnez Autoriser les paramètres restreints.</string>
+    <string name="onboarding_step1_button">Ouvrir la fiche de l\'app</string>
+
+    <string name="onboarding_step2_badge">ÉTAPE 2</string>
+    <string name="onboarding_step2_title">Activer le service Short Blocker</string>
+    <string name="onboarding_step2_body">Ouvrez les paramètres d\'accessibilité Android, ouvrez Applications installées puis activez Short Blocker.</string>
+    <string name="onboarding_step2_button">Ouvrir l\'accessibilité</string>
+
+    <string name="onboarding_activation_auto_note">Dès que le service est activé et que vous revenez ici, l\'application s\'ouvre directement.</string>
+</resources>

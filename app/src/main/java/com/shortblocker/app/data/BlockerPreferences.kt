@@ -4,53 +4,69 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * Stores user toggle states in [SharedPreferences] with immediate persistence.
+ * Stores user toggle states and onboarding completion in [SharedPreferences] with immediate persistence.
  */
-class BlockerPreferences(context: Context) {
+class BlockerPreferences internal constructor(
+    private val store: StatsStore,
+    private val rawPrefs: SharedPreferences? = null
+) {
 
-    private val prefs: SharedPreferences =
+    constructor(context: Context) : this(
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    )
+
+    private constructor(prefs: SharedPreferences) : this(
+        store = SharedPreferencesStatsStore(prefs),
+        rawPrefs = prefs
+    )
+
+    fun hasCompletedOnboarding(): Boolean =
+        getBooleanPref(KEY_ONBOARDING_COMPLETED, DEFAULT_ONBOARDING_COMPLETED)
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        putBooleanPref(KEY_ONBOARDING_COMPLETED, completed)
+    }
 
     fun isInstagramReelsBlocked(): Boolean =
-        prefs.getBoolean(KEY_BLOCK_INSTAGRAM_REELS, DEFAULT_ENABLED)
+        getBooleanPref(KEY_BLOCK_INSTAGRAM_REELS, DEFAULT_ENABLED)
 
     fun setInstagramReelsBlocked(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BLOCK_INSTAGRAM_REELS, enabled).apply()
+        putBooleanPref(KEY_BLOCK_INSTAGRAM_REELS, enabled)
     }
 
     fun isYoutubeShortsBlocked(): Boolean =
-        prefs.getBoolean(KEY_BLOCK_YOUTUBE_SHORTS, DEFAULT_ENABLED)
+        getBooleanPref(KEY_BLOCK_YOUTUBE_SHORTS, DEFAULT_ENABLED)
 
     fun setYoutubeShortsBlocked(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BLOCK_YOUTUBE_SHORTS, enabled).apply()
+        putBooleanPref(KEY_BLOCK_YOUTUBE_SHORTS, enabled)
     }
 
     fun isTikTokBlocked(): Boolean =
-        prefs.getBoolean(KEY_BLOCK_TIKTOK, DEFAULT_ENABLED)
+        getBooleanPref(KEY_BLOCK_TIKTOK, DEFAULT_ENABLED)
 
     fun setTikTokBlocked(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BLOCK_TIKTOK, enabled).apply()
+        putBooleanPref(KEY_BLOCK_TIKTOK, enabled)
     }
 
     fun isBrawlStarsBlocked(): Boolean =
-        prefs.getBoolean(KEY_BLOCK_BRAWL_STARS, DEFAULT_ENABLED)
+        getBooleanPref(KEY_BLOCK_BRAWL_STARS, DEFAULT_ENABLED)
 
     fun setBrawlStarsBlocked(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BLOCK_BRAWL_STARS, enabled).apply()
+        putBooleanPref(KEY_BLOCK_BRAWL_STARS, enabled)
     }
 
     fun isClashOfClansBlocked(): Boolean =
-        prefs.getBoolean(KEY_BLOCK_CLASH_OF_CLANS, DEFAULT_ENABLED)
+        getBooleanPref(KEY_BLOCK_CLASH_OF_CLANS, DEFAULT_ENABLED)
 
     fun setClashOfClansBlocked(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BLOCK_CLASH_OF_CLANS, enabled).apply()
+        putBooleanPref(KEY_BLOCK_CLASH_OF_CLANS, enabled)
     }
 
     fun isClashRoyaleBlocked(): Boolean =
-        prefs.getBoolean(KEY_BLOCK_CLASH_ROYALE, DEFAULT_ENABLED)
+        getBooleanPref(KEY_BLOCK_CLASH_ROYALE, DEFAULT_ENABLED)
 
     fun setClashRoyaleBlocked(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BLOCK_CLASH_ROYALE, enabled).apply()
+        putBooleanPref(KEY_BLOCK_CLASH_ROYALE, enabled)
     }
 
     fun isTargetBlocked(target: BlockTarget): Boolean = when (target) {
@@ -82,15 +98,36 @@ class BlockerPreferences(context: Context) {
     }
 
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
-        prefs.registerOnSharedPreferenceChangeListener(listener)
+        rawPrefs?.registerOnSharedPreferenceChangeListener(listener)
     }
 
     fun unregisterListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
-        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        rawPrefs?.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
+    private fun getBooleanPref(key: String, defaultValue: Boolean): Boolean {
+        val prefs = rawPrefs
+        return if (prefs != null) {
+            prefs.getBoolean(key, defaultValue)
+        } else {
+            store.getInt(key, if (defaultValue) 1 else 0) != 0
+        }
+    }
+
+    private fun putBooleanPref(key: String, value: Boolean) {
+        val prefs = rawPrefs
+        if (prefs != null) {
+            prefs.edit().putBoolean(key, value).apply()
+        } else {
+            store.edit {
+                putInt(key, if (value) 1 else 0)
+            }
+        }
     }
 
     companion object {
         const val PREFS_NAME = "short_blocker_prefs"
+        const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_BLOCK_INSTAGRAM_REELS = "block_instagram_reels"
         const val KEY_BLOCK_YOUTUBE_SHORTS = "block_youtube_shorts"
         const val KEY_BLOCK_TIKTOK = "block_tiktok"
@@ -98,5 +135,6 @@ class BlockerPreferences(context: Context) {
         const val KEY_BLOCK_CLASH_OF_CLANS = "block_clash_of_clans"
         const val KEY_BLOCK_CLASH_ROYALE = "block_clash_royale"
         const val DEFAULT_ENABLED = true
+        const val DEFAULT_ONBOARDING_COMPLETED = false
     }
 }

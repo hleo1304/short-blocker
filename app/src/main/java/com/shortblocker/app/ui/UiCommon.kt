@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -23,12 +26,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.ui.theme.PureBlack
+import com.shortblocker.app.ui.theme.PureWhite
 
 data class TargetUiInfo(
     val target: BlockTarget,
@@ -102,11 +109,30 @@ fun SectionHeader(
         text = title,
         color = PureBlack,
         fontSize = 11.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 1.2.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(top = 4.dp, start = 2.dp)
     )
 }
+
+@Composable
+fun monochromeSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = PureWhite,
+    checkedTrackColor = PureBlack,
+    checkedBorderColor = PureBlack,
+    uncheckedThumbColor = PureBlack,
+    uncheckedTrackColor = Color.Transparent,
+    uncheckedBorderColor = PureBlack,
+    disabledCheckedThumbColor = PureWhite,
+    disabledCheckedTrackColor = PureBlack.copy(alpha = 0.55f),
+    disabledCheckedBorderColor = PureBlack.copy(alpha = 0.55f),
+    disabledUncheckedThumbColor = PureBlack.copy(alpha = 0.4f),
+    disabledUncheckedTrackColor = Color.Transparent,
+    disabledUncheckedBorderColor = PureBlack.copy(alpha = 0.4f)
+)
 
 @Composable
 fun MonochromeDivider(modifier: Modifier = Modifier) {
@@ -128,6 +154,7 @@ fun ChevronIcon(
         targetValue = if (expanded) 180f else 0f,
         label = "chevronRotation"
     )
+    val path = remember { Path() }
 
     Canvas(
         modifier = modifier
@@ -135,11 +162,10 @@ fun ChevronIcon(
             .graphicsLayer { rotationZ = rotation }
     ) {
         val strokeWidth = (size.minDimension * 0.12f).coerceAtLeast(1.5.dp.toPx())
-        val path = Path().apply {
-            moveTo(size.width * 0.22f, size.height * 0.36f)
-            lineTo(size.width * 0.50f, size.height * 0.64f)
-            lineTo(size.width * 0.78f, size.height * 0.36f)
-        }
+        path.reset()
+        path.moveTo(size.width * 0.22f, size.height * 0.36f)
+        path.lineTo(size.width * 0.50f, size.height * 0.64f)
+        path.lineTo(size.width * 0.78f, size.height * 0.36f)
         drawPath(
             path = path,
             color = tint,
@@ -155,25 +181,32 @@ fun ChevronIcon(
 @Composable
 fun LockIcon(
     modifier: Modifier = Modifier,
-    tint: Color = PureBlack
+    tint: Color = PureBlack,
+    contentDescription: String? = null
 ) {
+    val shacklePath = remember { Path() }
+    val semanticModifier = if (contentDescription != null) {
+        modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        modifier
+    }
+
     Canvas(
-        modifier = modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
+        modifier = semanticModifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
     ) {
         val w = size.width
         val h = size.height
         val shackleStroke = (size.minDimension * 0.13f).coerceAtLeast(1.3.dp.toPx())
 
-        val shacklePath = Path().apply {
-            moveTo(w * 0.31f, h * 0.45f)
-            lineTo(w * 0.31f, h * 0.33f)
-            cubicTo(
-                w * 0.31f, h * 0.15f,
-                w * 0.69f, h * 0.15f,
-                w * 0.69f, h * 0.33f
-            )
-            lineTo(w * 0.69f, h * 0.45f)
-        }
+        shacklePath.reset()
+        shacklePath.moveTo(w * 0.31f, h * 0.45f)
+        shacklePath.lineTo(w * 0.31f, h * 0.33f)
+        shacklePath.cubicTo(
+            w * 0.31f, h * 0.15f,
+            w * 0.69f, h * 0.15f,
+            w * 0.69f, h * 0.33f
+        )
+        shacklePath.lineTo(w * 0.69f, h * 0.45f)
         drawPath(
             path = shacklePath,
             color = tint,
