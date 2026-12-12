@@ -1624,6 +1624,14 @@ code {
   display: block;
 }
 
+.install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+}
+
 .install-path {
   list-style: none;
   margin: auto 0 0;

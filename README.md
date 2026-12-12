@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hleo1304/short-blocker/releases"><img alt="Téléchargements APK" src="https://img.shields.io/github/downloads/hleo1304/short-blocker/total?label=T%C3%A9l%C3%A9chargements%20APK&color=000000&style=flat-square" /></a>
+  <a href="https://github.com/hleo1304/short-blocker/releases/latest"><img alt="Téléchargements APK" src="https://img.shields.io/github/downloads/hleo1304/short-blocker/latest/short-blocker.apk?label=T%C3%A9l%C3%A9chargements%20APK&color=000000&style=flat-square" /></a>
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026--35)-000000?style=flat-square" />
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2.10-000000?style=flat-square" />
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-000000?style=flat-square" />

@@ -9,7 +9,7 @@
   var GITHUB_RELEASES_LIST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases?per_page=30';
   var GITHUB_RELEASE_LATEST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases/latest';
   var FALLBACK_APK_URL = 'https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk';
-  var RELEASE_CACHE_KEY = 'sb_release_cache_v2';
+  var RELEASE_CACHE_KEY = 'sb_release_cache_v3';
   var RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
   var FETCH_TIMEOUT_MS = 5000;
   const MIN_DISPLAY_DOWNLOADS = 25;
@@ -604,12 +604,44 @@
     return total;
   }
 
+  function extractSemanticVersion(release) {
+    if (!release || typeof release !== 'object') {
+      return '';
+    }
+    var candidates = [
+      String(release.tag_name || '').trim(),
+      String(release.name || '').trim(),
+      String(release.body || '').trim()
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var match = candidates[i].match(/\bv?(\d+\.\d+(?:\.\d+)?)\b/i);
+      if (match && match[1]) {
+        return 'v' + match[1];
+      }
+    }
+    return '';
+  }
+
+  function getReleaseActivityTimestamp(release) {
+    if (!release || typeof release !== 'object') {
+      return 0;
+    }
+    var best = Date.parse(release.published_at || release.created_at || '') || 0;
+    var apkAssets = getApkAssets(release);
+    for (var i = 0; i < apkAssets.length; i++) {
+      var assetTs = Date.parse(apkAssets[i].updated_at || apkAssets[i].created_at || '') || 0;
+      if (assetTs > best) {
+        best = assetTs;
+      }
+    }
+    return best;
+  }
+
   function parseReleasePayload(release) {
     if (!release || typeof release !== 'object' || release.draft) {
       return null;
     }
-    var rawTag = String(release.tag_name || release.name || '').trim();
-    var version = rawTag ? (/^v/i.test(rawTag) ? rawTag : 'v' + rawTag) : '';
+    var version = extractSemanticVersion(release) || 'Dernière version';
     var apkAssets = getApkAssets(release).filter(function (asset) {
       return isSafeHttpsUrl(asset.browser_download_url);
     });
@@ -637,8 +669,8 @@
       return null;
     }
 
-    var latestRelease = null;
-    var fallbackRelease = null;
+    var freshestRelease = null;
+    var freshestTs = -1;
     var totalDownloads = 0;
 
     for (var i = 0; i < releases.length; i++) {
@@ -646,21 +678,24 @@
       if (!rel || typeof rel !== 'object' || rel.draft) {
         continue;
       }
-      if (!latestRelease && !rel.prerelease) {
-        latestRelease = rel;
-      }
-      if (!fallbackRelease) {
-        fallbackRelease = rel;
-      }
       totalDownloads += countReleaseApkDownloads(rel);
+      if (rel.prerelease) {
+        continue;
+      }
+      var ts = getReleaseActivityTimestamp(rel);
+      if (!freshestRelease || ts > freshestTs) {
+        freshestRelease = rel;
+        freshestTs = ts;
+      }
     }
 
-    var chosenRelease = latestRelease || fallbackRelease;
+    var chosenRelease = freshestRelease || releases[0];
     var info = parseReleasePayload(chosenRelease);
     if (!info) {
       return null;
     }
 
+    info.apkUrl = FALLBACK_APK_URL;
     info.downloads = totalDownloads;
     return info;
   }
