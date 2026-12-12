@@ -53,6 +53,7 @@
 
     <!-- Blocker card subtitles & block toasts -->
     <string name="blocker_subtitle_unlock_in_format">Unlocks in %1$s</string>
+    <string name="blocker_subtitle_unlock_at_time_format">Unlocks at %1$02d:%2$02d</string>
     <string name="blocker_subtitle_quota_exhausted">Time\'s up</string>
     <string name="blocker_subtitle_quota_remaining_format">%1$s left</string>
     <string name="blocker_subtitle_next_lock_time_format">Locks at %1$02d:%2$02d</string>

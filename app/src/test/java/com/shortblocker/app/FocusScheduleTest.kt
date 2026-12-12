@@ -210,7 +210,7 @@ class FocusScheduleTest {
             nowDateTime = monday
         )
         assertEquals(
-            ActiveBlockDecision(true, BlockReasonType.ROUTINE, 90 * 60_000L),
+            ActiveBlockDecision(true, BlockReasonType.ROUTINE, 90 * 60_000L, LocalTime.of(19, 0)),
             routineDecision
         )
 
@@ -314,7 +314,8 @@ class FocusScheduleTest {
         assertTrue(lockedRoutine.isChecked)
         assertFalse(lockedRoutine.isSwitchEnabled)
         assertTrue(lockedRoutine.isLocked)
-        assertEquals("Déblocage dans 2h", lockedRoutine.subtitle)
+        assertEquals("Déblocage à 12:00", lockedRoutine.subtitle)
+        assertEquals(LocalTime.of(12, 0), lockedRoutine.unlockTime)
 
         // 3. LOCKED_QUOTA
         val lockedQuota = FocusScheduleEngine.computeTargetCardState(

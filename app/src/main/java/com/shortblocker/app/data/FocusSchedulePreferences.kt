@@ -103,7 +103,8 @@ enum class BlockReasonType {
 data class ActiveBlockDecision(
     val isBlocked: Boolean,
     val reason: BlockReasonType? = null,
-    val remainingMs: Long? = null
+    val remainingMs: Long? = null,
+    val unlockTime: LocalTime? = null
 )
 
 enum class TargetCardStatusKind {
@@ -123,7 +124,8 @@ data class TargetCardDisplayState(
     val statusKind: TargetCardStatusKind,
     val subtitle: String?,
     val remainingMs: Long? = null,
-    val nextLockDateTime: LocalDateTime? = null
+    val nextLockDateTime: LocalDateTime? = null,
+    val unlockTime: LocalTime? = null
 )
 
 data class ElapsedTimeSlice(
@@ -260,18 +262,21 @@ object FocusScheduleEngine {
         }
 
         var maxRoutineRemainingMs: Long? = null
+        var winningRoutineEndTime: LocalTime? = null
         for (routine in routines) {
             if (target !in routine.targets) continue
             val rem = remainingMsInRoutine(routine, nowDateTime)
             if (rem != null && (maxRoutineRemainingMs == null || rem > maxRoutineRemainingMs)) {
                 maxRoutineRemainingMs = rem
+                winningRoutineEndTime = LocalTime.of(routine.endHour, routine.endMinute)
             }
         }
         if (maxRoutineRemainingMs != null) {
             return ActiveBlockDecision(
                 isBlocked = true,
                 reason = BlockReasonType.ROUTINE,
-                remainingMs = maxRoutineRemainingMs
+                remainingMs = maxRoutineRemainingMs,
+                unlockTime = winningRoutineEndTime
             )
         }
 
@@ -338,13 +343,20 @@ object FocusScheduleEngine {
 
                 BlockReasonType.ROUTINE -> {
                     val rem = decision.remainingMs ?: 1_000L
+                    val unlockTime = decision.unlockTime
+                        ?: nowDateTime.plusNanos(rem * 1_000_000L).toLocalTime()
                     TargetCardDisplayState(
                         isChecked = true,
                         isSwitchEnabled = false,
                         isLocked = true,
                         statusKind = TargetCardStatusKind.LOCKED_ROUTINE,
-                        subtitle = "Déblocage dans ${formatRemainingDuration(rem)}",
-                        remainingMs = rem
+                        subtitle = "Déblocage à %02d:%02d".format(
+                            Locale.ROOT,
+                            unlockTime.hour,
+                            unlockTime.minute
+                        ),
+                        remainingMs = rem,
+                        unlockTime = unlockTime
                     )
                 }
 
@@ -456,12 +468,21 @@ object FocusScheduleEngine {
         cardState: TargetCardDisplayState,
         nowDateTime: LocalDateTime = LocalDateTime.now()
     ): String? = when (cardState.statusKind) {
-        TargetCardStatusKind.LOCKED_POMODORO,
-        TargetCardStatusKind.LOCKED_ROUTINE -> {
+        TargetCardStatusKind.LOCKED_POMODORO -> {
             val rem = cardState.remainingMs ?: 1_000L
             context.getString(
                 R.string.blocker_subtitle_unlock_in_format,
                 formatRemainingDuration(context, rem)
+            )
+        }
+
+        TargetCardStatusKind.LOCKED_ROUTINE -> {
+            val unlockTime = cardState.unlockTime
+                ?: nowDateTime.plusNanos((cardState.remainingMs ?: 1_000L) * 1_000_000L).toLocalTime()
+            context.getString(
+                R.string.blocker_subtitle_unlock_at_time_format,
+                unlockTime.hour,
+                unlockTime.minute
             )
         }
 
