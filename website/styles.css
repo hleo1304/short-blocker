@@ -1603,6 +1603,13 @@ code {
   color: var(--text-soft);
 }
 
+.install-card p.install-note {
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 .qr-box {
   width: 196px;
   height: 196px;
