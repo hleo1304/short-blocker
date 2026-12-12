@@ -6,11 +6,51 @@
     document.documentElement.classList.add('js-ready');
   }
 
-  var GITHUB_RELEASE_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases/latest';
+  var GITHUB_RELEASES_LIST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases?per_page=30';
+  var GITHUB_RELEASE_LATEST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases/latest';
   var FALLBACK_APK_URL = 'https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk';
-  var RELEASE_CACHE_KEY = 'sb_release_cache_v1';
+  var RELEASE_CACHE_KEY = 'sb_release_cache_v2';
   var RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
   var FETCH_TIMEOUT_MS = 5000;
+  const MIN_DISPLAY_DOWNLOADS = 25;
+
+  function stripIndexHtmlPath(pathname) {
+    if (typeof pathname !== 'string' || !pathname) {
+      return '/';
+    }
+    if (!/(?:^|\/)index\.html$/i.test(pathname)) {
+      return pathname;
+    }
+    return pathname.replace(/(?:^|\/)index\.html$/i, '/');
+  }
+
+  function normalizeCleanUrl() {
+    if (typeof window === 'undefined' || !window.location || !window.history) {
+      return;
+    }
+    var protocol = window.location.protocol;
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      return;
+    }
+    if (typeof window.history.replaceState !== 'function') {
+      return;
+    }
+    var pathname = window.location.pathname || '';
+    if (!/(?:^|\/)index\.html$/i.test(pathname)) {
+      return;
+    }
+    var cleanPath = stripIndexHtmlPath(pathname);
+    var nextUrl = cleanPath + (window.location.search || '') + (window.location.hash || '');
+    try {
+      var currentState = window.history.state !== undefined ? window.history.state : null;
+      window.history.replaceState(currentState, '', nextUrl);
+    } catch (_) {
+      // Ignore SecurityError on restricted or sandboxed origins
+    }
+  }
+
+  // Normalize URL immediately on script load so index.html is removed before interactions
+  normalizeCleanUrl();
 
   function prefersReducedMotion() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -73,6 +113,34 @@
       });
     }
 
+    function updateHashInUrl(hash) {
+      if (typeof window === 'undefined' || !window.history) {
+        return;
+      }
+      var protocol = window.location ? window.location.protocol : '';
+      var nextUrl = hash;
+      if (protocol === 'http:' || protocol === 'https:') {
+        var cleanPath = stripIndexHtmlPath(window.location.pathname || '/');
+        nextUrl = cleanPath + (window.location.search || '') + hash;
+      }
+      try {
+        if (window.location && window.location.hash === hash) {
+          if (typeof window.history.replaceState === 'function') {
+            var currentState = window.history.state !== undefined ? window.history.state : null;
+            window.history.replaceState(currentState, '', nextUrl);
+          }
+        } else if (typeof window.history.pushState === 'function') {
+          window.history.pushState(null, '', nextUrl);
+        }
+      } catch (_) {
+        // Ignore history restrictions (e.g. file:// or sandboxed origin)
+      }
+    }
+
+    // Keep URL clean across browser back/forward and hash changes
+    window.addEventListener('popstate', normalizeCleanUrl);
+    window.addEventListener('hashchange', normalizeCleanUrl);
+
     // Smooth scroll for internal hash links
     var anchorLinks = document.querySelectorAll('a[href^="#"]');
     for (var i = 0; i < anchorLinks.length; i++) {
@@ -94,9 +162,7 @@
           behavior: prefersReducedMotion() ? 'auto' : 'smooth',
           block: 'start'
         });
-        if (window.history && typeof window.history.pushState === 'function') {
-          window.history.pushState(null, '', href);
-        }
+        updateHashInUrl(href);
       });
     }
   }
@@ -512,40 +578,91 @@
     }
   }
 
+  function getApkAssets(release) {
+    var assets = release && Array.isArray(release.assets) ? release.assets : [];
+    return assets.filter(function (asset) {
+      return (
+        asset &&
+        typeof asset.name === 'string' &&
+        /\.apk$/i.test(asset.name.trim())
+      );
+    });
+  }
+
+  function countReleaseApkDownloads(release) {
+    if (!release || typeof release !== 'object' || release.draft) {
+      return 0;
+    }
+    var apkAssets = getApkAssets(release);
+    var total = 0;
+    for (var i = 0; i < apkAssets.length; i++) {
+      var count = Number(apkAssets[i].download_count);
+      if (count > 0 && isFinite(count)) {
+        total += Math.floor(count);
+      }
+    }
+    return total;
+  }
+
   function parseReleasePayload(release) {
-    if (!release || typeof release !== 'object') {
+    if (!release || typeof release !== 'object' || release.draft) {
       return null;
     }
     var rawTag = String(release.tag_name || release.name || '').trim();
     var version = rawTag ? (/^v/i.test(rawTag) ? rawTag : 'v' + rawTag) : '';
-    var assets = Array.isArray(release.assets) ? release.assets : [];
-    var apkAssets = assets.filter(function (asset) {
-      return (
-        asset &&
-        typeof asset.name === 'string' &&
-        /\.apk$/i.test(asset.name.trim()) &&
-        isSafeHttpsUrl(asset.browser_download_url)
-      );
+    var apkAssets = getApkAssets(release).filter(function (asset) {
+      return isSafeHttpsUrl(asset.browser_download_url);
     });
 
     var apkUrl = apkAssets.length > 0 ? apkAssets[0].browser_download_url : FALLBACK_APK_URL;
-    var downloads = 0;
-    if (apkAssets.length > 0) {
-      for (var i = 0; i < apkAssets.length; i++) {
-        downloads += Number(apkAssets[i].download_count) || 0;
-      }
-    } else if (assets.length === 1) {
-      downloads = Number(assets[0].download_count) || 0;
-    }
-
+    var downloads = countReleaseApkDownloads(release);
     var htmlUrl = isSafeHttpsUrl(release.html_url) ? release.html_url : '';
+    var publishedAt = typeof release.published_at === 'string' ? release.published_at : '';
+
+    if (!version && apkAssets.length === 0 && !htmlUrl) {
+      return null;
+    }
 
     return {
       version: version,
       apkUrl: apkUrl,
       downloads: downloads,
-      htmlUrl: htmlUrl
+      htmlUrl: htmlUrl,
+      publishedAt: publishedAt
     };
+  }
+
+  function parseReleasesListPayload(releases) {
+    if (!Array.isArray(releases) || releases.length === 0) {
+      return null;
+    }
+
+    var latestRelease = null;
+    var fallbackRelease = null;
+    var totalDownloads = 0;
+
+    for (var i = 0; i < releases.length; i++) {
+      var rel = releases[i];
+      if (!rel || typeof rel !== 'object' || rel.draft) {
+        continue;
+      }
+      if (!latestRelease && !rel.prerelease) {
+        latestRelease = rel;
+      }
+      if (!fallbackRelease) {
+        fallbackRelease = rel;
+      }
+      totalDownloads += countReleaseApkDownloads(rel);
+    }
+
+    var chosenRelease = latestRelease || fallbackRelease;
+    var info = parseReleasePayload(chosenRelease);
+    if (!info) {
+      return null;
+    }
+
+    info.downloads = totalDownloads;
+    return info;
   }
 
   function applyReleaseInfo(info) {
@@ -567,12 +684,17 @@
       }
     }
 
-    if (info.downloads > 0) {
-      var downloadChips = document.querySelectorAll('[data-release-downloads]');
-      var label = info.downloads > 1 ? ' téléchargements' : ' téléchargement';
+    var downloadChips = document.querySelectorAll('[data-release-downloads]');
+    var totalDownloads = Number(info.downloads) || 0;
+    if (totalDownloads >= MIN_DISPLAY_DOWNLOADS) {
+      var label = ' téléchargements';
       for (var d = 0; d < downloadChips.length; d++) {
         downloadChips[d].hidden = false;
-        animateCounter(downloadChips[d], info.downloads, label);
+        animateCounter(downloadChips[d], totalDownloads, label);
+      }
+    } else {
+      for (var h = 0; h < downloadChips.length; h++) {
+        downloadChips[h].hidden = true;
       }
     }
 
@@ -584,17 +706,7 @@
     }
   }
 
-  function initGithubRelease() {
-    var cached = readReleaseCache();
-    if (cached) {
-      applyReleaseInfo(cached);
-      return;
-    }
-
-    if (typeof window.fetch !== 'function') {
-      return;
-    }
-
+  function fetchJsonWithTimeout(url) {
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeoutId = controller
       ? window.setTimeout(function () {
@@ -610,16 +722,58 @@
       fetchOpts.signal = controller.signal;
     }
 
-    window
-      .fetch(GITHUB_RELEASE_API, fetchOpts)
+    function clearTimer() {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    }
+
+    return window
+      .fetch(url, fetchOpts)
       .then(function (response) {
         if (!response.ok) {
           throw new Error('GitHub API status ' + response.status);
         }
         return response.json();
       })
+      .then(
+        function (data) {
+          clearTimer();
+          return data;
+        },
+        function (err) {
+          clearTimer();
+          throw err;
+        }
+      );
+  }
+
+  function initGithubRelease() {
+    var cached = readReleaseCache();
+    if (cached) {
+      applyReleaseInfo(cached);
+      return;
+    }
+
+    if (typeof window.fetch !== 'function') {
+      return;
+    }
+
+    fetchJsonWithTimeout(GITHUB_RELEASES_LIST_API)
       .then(function (payload) {
-        var info = parseReleasePayload(payload);
+        var info = parseReleasesListPayload(payload);
+        if (!info) {
+          throw new Error('Unusable releases list payload');
+        }
+        return info;
+      })
+      .catch(function () {
+        return fetchJsonWithTimeout(GITHUB_RELEASE_LATEST_API).then(function (payload) {
+          return parseReleasePayload(payload);
+        });
+      })
+      .then(function (info) {
         if (info) {
           writeReleaseCache(info);
           applyReleaseInfo(info);
@@ -627,11 +781,6 @@
       })
       .catch(function () {
         // Keep static fallback URL and release metadata silently
-      })
-      .then(function () {
-        if (timeoutId !== null) {
-          window.clearTimeout(timeoutId);
-        }
       });
   }
 
