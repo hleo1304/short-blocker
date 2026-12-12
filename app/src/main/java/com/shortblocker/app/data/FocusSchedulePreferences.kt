@@ -2,8 +2,12 @@ package com.shortblocker.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.Locale
+import java.util.UUID
 
 data class TimeSlot(
     val startMinuteOfDay: Int,
@@ -20,7 +24,7 @@ data class TimeSlot(
             startMinuteOfDay != endMinuteOfDay
 
     fun formatRange(): String =
-        "%02d:%02d – %02d:%02d".format(Locale.ROOT, startHour, startMinute, endHour, endMinute)
+        "%02d:%02d - %02d:%02d".format(Locale.ROOT, startHour, startMinute, endHour, endMinute)
 
     fun serialize(): String =
         "%02d:%02d-%02d:%02d".format(Locale.ROOT, startHour, startMinute, endHour, endMinute)
@@ -58,9 +62,36 @@ data class TimeSlot(
     }
 }
 
+data class Routine(
+    val id: String,
+    val name: String,
+    val startMinuteOfDay: Int,
+    val endMinuteOfDay: Int,
+    val daysOfWeek: Set<DayOfWeek>,
+    val targets: Set<BlockTarget>,
+    val enabled: Boolean = true
+) {
+    val startHour: Int get() = startMinuteOfDay / 60
+    val startMinute: Int get() = startMinuteOfDay % 60
+    val endHour: Int get() = endMinuteOfDay / 60
+    val endMinute: Int get() = endMinuteOfDay % 60
+    val crossesMidnight: Boolean get() = startMinuteOfDay > endMinuteOfDay
+
+    fun isValid(): Boolean =
+        startMinuteOfDay in 0 until TimeSlot.MINUTES_PER_DAY &&
+            endMinuteOfDay in 0 until TimeSlot.MINUTES_PER_DAY &&
+            startMinuteOfDay != endMinuteOfDay &&
+            daysOfWeek.isNotEmpty() &&
+            targets.isNotEmpty()
+
+    fun formatTimeRange(): String =
+        "%02d:%02d - %02d:%02d".format(Locale.ROOT, startHour, startMinute, endHour, endMinute)
+}
+
 enum class BlockReasonType {
     POMODORO,
     ROUTINE,
+    QUOTA_EXHAUSTED,
     MANUAL
 }
 
@@ -68,6 +99,24 @@ data class ActiveBlockDecision(
     val isBlocked: Boolean,
     val reason: BlockReasonType? = null,
     val remainingMs: Long? = null
+)
+
+enum class TargetCardStatusKind {
+    LOCKED_POMODORO,
+    LOCKED_ROUTINE,
+    LOCKED_QUOTA,
+    MANUAL_ON,
+    OFF_QUOTA_REMAINING,
+    OFF_NEXT_LOCK,
+    OFF_IDLE
+}
+
+data class TargetCardDisplayState(
+    val isChecked: Boolean,
+    val isSwitchEnabled: Boolean,
+    val isLocked: Boolean,
+    val statusKind: TargetCardStatusKind,
+    val subtitle: String?
 )
 
 object FocusScheduleEngine {
@@ -98,12 +147,73 @@ object FocusScheduleEngine {
         return (remainingSec * 1_000L).coerceAtLeast(1_000L)
     }
 
+    fun isRoutineActive(routine: Routine, nowDateTime: LocalDateTime): Boolean {
+        if (!routine.enabled || !routine.isValid()) return false
+        val nowMinute = nowDateTime.hour * 60 + nowDateTime.minute
+        val inWindow = if (!routine.crossesMidnight) {
+            nowMinute in routine.startMinuteOfDay until routine.endMinuteOfDay
+        } else {
+            nowMinute >= routine.startMinuteOfDay || nowMinute < routine.endMinuteOfDay
+        }
+        if (!inWindow) return false
+        val relevantDay = if (routine.crossesMidnight && nowMinute < routine.endMinuteOfDay) {
+            nowDateTime.toLocalDate().minusDays(1).dayOfWeek
+        } else {
+            nowDateTime.dayOfWeek
+        }
+        return relevantDay in routine.daysOfWeek
+    }
+
+    fun remainingMsInRoutine(routine: Routine, nowDateTime: LocalDateTime): Long? {
+        if (!isRoutineActive(routine, nowDateTime)) return null
+        val nowSec = nowDateTime.toLocalTime().toSecondOfDay()
+        val endSec = routine.endMinuteOfDay * 60
+        val nowMinute = nowDateTime.hour * 60 + nowDateTime.minute
+        val remainingSec = if (routine.crossesMidnight && nowMinute >= routine.startMinuteOfDay) {
+            (SECONDS_PER_DAY - nowSec) + endSec
+        } else {
+            endSec - nowSec
+        }
+        return (remainingSec * 1_000L).coerceAtLeast(1_000L)
+    }
+
+    fun findNextLockTime(
+        target: BlockTarget,
+        routines: List<Routine>,
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): LocalDateTime? {
+        val matching = routines.filter { it.enabled && it.isValid() && target in it.targets }
+        if (matching.isEmpty()) return null
+
+        val today = nowDateTime.toLocalDate()
+        var earliest: LocalDateTime? = null
+        for (dayOffset in 0L..7L) {
+            val candidateDate = today.plusDays(dayOffset)
+            val dayOfWeek = candidateDate.dayOfWeek
+            for (routine in matching) {
+                if (dayOfWeek !in routine.daysOfWeek) continue
+                val candidateStart = LocalDateTime.of(
+                    candidateDate,
+                    LocalTime.of(routine.startHour, routine.startMinute)
+                )
+                if (candidateStart.isAfter(nowDateTime)) {
+                    if (earliest == null || candidateStart.isBefore(earliest)) {
+                        earliest = candidateStart
+                    }
+                }
+            }
+        }
+        return earliest
+    }
+
     fun evaluateBlock(
+        target: BlockTarget,
         isManualEnabled: Boolean,
         focusEndEpochMs: Long,
-        routines: List<TimeSlot>,
+        routines: List<Routine>,
+        isQuotaExhausted: Boolean = false,
         nowEpochMs: Long = System.currentTimeMillis(),
-        nowTime: LocalTime = LocalTime.now()
+        nowDateTime: LocalDateTime = LocalDateTime.now()
     ): ActiveBlockDecision {
         if (focusEndEpochMs > nowEpochMs) {
             return ActiveBlockDecision(
@@ -114,8 +224,9 @@ object FocusScheduleEngine {
         }
 
         var maxRoutineRemainingMs: Long? = null
-        for (slot in routines) {
-            val rem = remainingMsInSlot(nowTime, slot)
+        for (routine in routines) {
+            if (target !in routine.targets) continue
+            val rem = remainingMsInRoutine(routine, nowDateTime)
             if (rem != null && (maxRoutineRemainingMs == null || rem > maxRoutineRemainingMs)) {
                 maxRoutineRemainingMs = rem
             }
@@ -128,6 +239,14 @@ object FocusScheduleEngine {
             )
         }
 
+        if (isQuotaExhausted) {
+            return ActiveBlockDecision(
+                isBlocked = true,
+                reason = BlockReasonType.QUOTA_EXHAUSTED,
+                remainingMs = null
+            )
+        }
+
         if (isManualEnabled) {
             return ActiveBlockDecision(
                 isBlocked = true,
@@ -137,6 +256,155 @@ object FocusScheduleEngine {
         }
 
         return ActiveBlockDecision(isBlocked = false)
+    }
+
+    fun computeTargetCardState(
+        target: BlockTarget,
+        isManualEnabled: Boolean,
+        focusEndEpochMs: Long,
+        routines: List<Routine>,
+        dailyLimitMinutes: Int,
+        consumedSecondsToday: Int,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): TargetCardDisplayState {
+        val remainingQuotaMs: Long? = if (dailyLimitMinutes > 0) {
+            ((dailyLimitMinutes * 60L - consumedSecondsToday.coerceAtLeast(0).toLong())
+                .coerceAtLeast(0L)) * 1_000L
+        } else {
+            null
+        }
+        val isQuotaExhausted = remainingQuotaMs != null && remainingQuotaMs <= 0L
+
+        val decision = evaluateBlock(
+            target = target,
+            isManualEnabled = isManualEnabled,
+            focusEndEpochMs = focusEndEpochMs,
+            routines = routines,
+            isQuotaExhausted = isQuotaExhausted,
+            nowEpochMs = nowEpochMs,
+            nowDateTime = nowDateTime
+        )
+
+        if (decision.isBlocked) {
+            return when (decision.reason) {
+                BlockReasonType.POMODORO -> TargetCardDisplayState(
+                    isChecked = true,
+                    isSwitchEnabled = false,
+                    isLocked = true,
+                    statusKind = TargetCardStatusKind.LOCKED_POMODORO,
+                    subtitle = "Déblocage dans ${formatRemainingDuration(decision.remainingMs ?: 1_000L)}"
+                )
+
+                BlockReasonType.ROUTINE -> TargetCardDisplayState(
+                    isChecked = true,
+                    isSwitchEnabled = false,
+                    isLocked = true,
+                    statusKind = TargetCardStatusKind.LOCKED_ROUTINE,
+                    subtitle = "Déblocage dans ${formatRemainingDuration(decision.remainingMs ?: 1_000L)}"
+                )
+
+                BlockReasonType.QUOTA_EXHAUSTED -> TargetCardDisplayState(
+                    isChecked = true,
+                    isSwitchEnabled = false,
+                    isLocked = true,
+                    statusKind = TargetCardStatusKind.LOCKED_QUOTA,
+                    subtitle = "Temps écoulé"
+                )
+
+                BlockReasonType.MANUAL, null -> TargetCardDisplayState(
+                    isChecked = true,
+                    isSwitchEnabled = true,
+                    isLocked = false,
+                    statusKind = TargetCardStatusKind.MANUAL_ON,
+                    subtitle = null
+                )
+            }
+        }
+
+        if (remainingQuotaMs != null && remainingQuotaMs > 0L) {
+            return TargetCardDisplayState(
+                isChecked = false,
+                isSwitchEnabled = true,
+                isLocked = false,
+                statusKind = TargetCardStatusKind.OFF_QUOTA_REMAINING,
+                subtitle = "Il reste ${formatQuotaRemaining(remainingQuotaMs)}"
+            )
+        }
+
+        val nextLock = findNextLockTime(target, routines, nowDateTime)
+        if (nextLock != null) {
+            return TargetCardDisplayState(
+                isChecked = false,
+                isSwitchEnabled = true,
+                isLocked = false,
+                statusKind = TargetCardStatusKind.OFF_NEXT_LOCK,
+                subtitle = formatNextLockSubtitle(nextLock, nowDateTime)
+            )
+        }
+
+        return TargetCardDisplayState(
+            isChecked = false,
+            isSwitchEnabled = true,
+            isLocked = false,
+            statusKind = TargetCardStatusKind.OFF_IDLE,
+            subtitle = null
+        )
+    }
+
+    fun computeNextRefreshDelayMs(
+        routines: List<Routine>,
+        focusEndEpochMs: Long,
+        dailyLimitsMinutes: Map<BlockTarget, Int>,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): Long? {
+        var bestDelayMs: Long? = null
+        fun consider(delayMs: Long) {
+            val safe = delayMs.coerceAtLeast(1L)
+            if (bestDelayMs == null || safe < bestDelayMs!!) {
+                bestDelayMs = safe
+            }
+        }
+
+        if (focusEndEpochMs > nowEpochMs) {
+            consider(minOf(1_000L, focusEndEpochMs - nowEpochMs))
+        }
+
+        val millisToNextMinute = ((60 - nowDateTime.second) * 1_000L) -
+            (nowDateTime.nano / 1_000_000L)
+
+        for (routine in routines) {
+            if (!routine.enabled || !routine.isValid()) continue
+            val activeRem = remainingMsInRoutine(routine, nowDateTime)
+            if (activeRem != null) {
+                if (activeRem <= 60_000L) {
+                    consider(minOf(1_000L, activeRem))
+                } else {
+                    consider(minOf(millisToNextMinute.coerceAtLeast(1_000L), activeRem))
+                }
+            }
+        }
+
+        for (target in BlockTarget.entries) {
+            val nextLock = findNextLockTime(target, routines, nowDateTime)
+            if (nextLock != null) {
+                val untilStartMs = Duration.between(nowDateTime, nextLock).toMillis()
+                if (untilStartMs > 0L) {
+                    consider(untilStartMs)
+                }
+            }
+        }
+
+        if (dailyLimitsMinutes.values.any { it > 0 }) {
+            val nextMidnight = nowDateTime.toLocalDate().plusDays(1).atStartOfDay()
+            val untilMidnightMs = Duration.between(nowDateTime, nextMidnight).toMillis()
+            if (untilMidnightMs > 0L) {
+                consider(untilMidnightMs)
+            }
+        }
+
+        return bestDelayMs
     }
 
     fun formatRemainingDuration(remainingMs: Long): String {
@@ -154,10 +422,49 @@ object FocusScheduleEngine {
         }
     }
 
+    fun formatQuotaRemaining(remainingMs: Long): String {
+        if (remainingMs <= 0L) return "0 min"
+        return formatRemainingDuration(remainingMs)
+    }
+
+    fun formatNextLockSubtitle(nextLock: LocalDateTime, nowDateTime: LocalDateTime): String {
+        val diffMs = Duration.between(nowDateTime, nextLock).toMillis()
+        return if (diffMs <= 24L * 3_600_000L) {
+            "Verrouillage à %02d:%02d".format(Locale.ROOT, nextLock.hour, nextLock.minute)
+        } else {
+            "Verrouillage %s à %02d:%02d".format(
+                Locale.ROOT,
+                BlockerStatsCalculator.frenchDayShort(nextLock.dayOfWeek),
+                nextLock.hour,
+                nextLock.minute
+            )
+        }
+    }
+
+    fun formatDaysSummary(days: Set<DayOfWeek>): String {
+        if (days.size == DayOfWeek.entries.size) return "Tous les jours"
+        val weekdays = setOf(
+            DayOfWeek.MONDAY,
+            DayOfWeek.TUESDAY,
+            DayOfWeek.WEDNESDAY,
+            DayOfWeek.THURSDAY,
+            DayOfWeek.FRIDAY
+        )
+        if (days == weekdays) return "Lun - Ven"
+        val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+        if (days == weekend) return "Week-end"
+        return DayOfWeek.entries
+            .filter { it in days }
+            .joinToString(", ") { BlockerStatsCalculator.frenchDayShort(it) }
+    }
+
     fun formatBlockToastMessage(targetLabel: String, decision: ActiveBlockDecision): String {
+        if (decision.reason == BlockReasonType.QUOTA_EXHAUSTED) {
+            return "$targetLabel bloqué - Temps écoulé"
+        }
         val rem = decision.remainingMs
         return if (rem != null) {
-            "Bloqueur $targetLabel activé · fin dans ${formatRemainingDuration(rem)}"
+            "Bloqueur $targetLabel activé - fin dans ${formatRemainingDuration(rem)}"
         } else {
             "Bloqueur $targetLabel activé"
         }
@@ -177,7 +484,7 @@ object FocusScheduleEngine {
 }
 
 /**
- * Lightweight, zero-background-timer persistence for Pomodoro focus mode and per-app routines.
+ * Lightweight, zero-background-timer persistence for Pomodoro focus mode and multi-app routines.
  */
 class FocusSchedulePreferences internal constructor(
     private val store: StatsStore,
@@ -221,46 +528,62 @@ class FocusSchedulePreferences internal constructor(
     }
 
     @Synchronized
-    fun getRoutines(target: BlockTarget): List<TimeSlot> {
-        val raw = store.getString(routinesKey(target), "") ?: ""
-        if (raw.isBlank()) return emptyList()
-        return raw.split(',')
-            .mapNotNull { TimeSlot.parse(it) }
-            .distinct()
-            .sortedWith(compareBy<TimeSlot> { it.startMinuteOfDay }.thenBy { it.endMinuteOfDay })
+    fun getRoutines(): List<Routine> {
+        migrateV1IfNeeded()
+        val raw = store.getString(KEY_ROUTINES_V2, "") ?: ""
+        return parseRoutines(raw)
     }
 
     @Synchronized
-    fun getAllRoutines(): Map<BlockTarget, List<TimeSlot>> {
-        val result = LinkedHashMap<BlockTarget, List<TimeSlot>>(BlockTarget.entries.size)
-        for (target in BlockTarget.entries) {
-            result[target] = getRoutines(target)
+    fun getRoutinesForTarget(target: BlockTarget): List<Routine> =
+        getRoutines().filter { target in it.targets }
+
+    @Synchronized
+    fun upsertRoutine(routine: Routine): List<Routine> {
+        migrateV1IfNeeded()
+        val current = getRoutines()
+        if (!routine.isValid()) return current
+
+        val effectiveRoutine = if (routine.id.isBlank()) {
+            routine.copy(id = UUID.randomUUID().toString())
+        } else {
+            routine
         }
-        return result
-    }
 
-    @Synchronized
-    fun addRoutine(target: BlockTarget, slot: TimeSlot): List<TimeSlot> {
-        if (!slot.isValid()) return getRoutines(target)
-        val updated = (getRoutines(target) + slot)
-            .distinct()
-            .sortedWith(compareBy<TimeSlot> { it.startMinuteOfDay }.thenBy { it.endMinuteOfDay })
-        saveRoutines(target, updated)
+        val updated = (current.filterNot { it.id == effectiveRoutine.id } + effectiveRoutine)
+            .sortedWith(ROUTINE_ORDER)
+        saveRoutines(updated)
         return updated
     }
 
     @Synchronized
-    fun removeRoutine(target: BlockTarget, slot: TimeSlot): List<TimeSlot> {
-        val updated = getRoutines(target).filterNot { it == slot }
-        saveRoutines(target, updated)
+    fun setRoutineEnabled(routineId: String, enabled: Boolean): List<Routine> {
+        migrateV1IfNeeded()
+        val current = getRoutines()
+        var changed = false
+        val updated = current.map { routine ->
+            if (routine.id == routineId && routine.enabled != enabled) {
+                changed = true
+                routine.copy(enabled = enabled)
+            } else {
+                routine
+            }
+        }
+        if (changed) {
+            saveRoutines(updated)
+        }
         return updated
     }
 
-    private fun saveRoutines(target: BlockTarget, slots: List<TimeSlot>) {
-        val serialized = slots.joinToString(",") { it.serialize() }
-        store.edit {
-            putString(routinesKey(target), serialized)
+    @Synchronized
+    fun deleteRoutine(routineId: String): List<Routine> {
+        migrateV1IfNeeded()
+        val current = getRoutines()
+        val updated = current.filterNot { it.id == routineId }
+        if (updated.size != current.size) {
+            saveRoutines(updated)
         }
+        return updated
     }
 
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
@@ -271,11 +594,186 @@ class FocusSchedulePreferences internal constructor(
         rawPrefs?.unregisterOnSharedPreferenceChangeListener(listener)
     }
 
+    private fun migrateV1IfNeeded() {
+        if (store.getInt(KEY_ROUTINES_MIGRATED_V2, 0) == 1) return
+
+        val grouped = LinkedHashMap<TimeSlot, MutableSet<BlockTarget>>()
+        val legacyKeys = ArrayList<String>(BlockTarget.entries.size)
+        for (target in BlockTarget.entries) {
+            val key = legacyRoutinesKey(target)
+            legacyKeys.add(key)
+            val raw = store.getString(key, "") ?: ""
+            if (raw.isBlank()) continue
+            for (token in raw.split(',')) {
+                val slot = TimeSlot.parse(token) ?: continue
+                grouped.getOrPut(slot) { LinkedHashSet() }.add(target)
+            }
+        }
+
+        val existingV2 = parseRoutines(store.getString(KEY_ROUTINES_V2, "") ?: "")
+        val allDays = DayOfWeek.entries.toSet()
+        val migrated = grouped.entries.map { (slot, targets) ->
+            Routine(
+                id = "migrated_${slot.startMinuteOfDay}_${slot.endMinuteOfDay}",
+                name = "",
+                startMinuteOfDay = slot.startMinuteOfDay,
+                endMinuteOfDay = slot.endMinuteOfDay,
+                daysOfWeek = allDays,
+                targets = targets.toSet(),
+                enabled = true
+            )
+        }
+
+        val combined = (existingV2 + migrated)
+            .distinctBy { it.id }
+            .sortedWith(ROUTINE_ORDER)
+
+        store.edit {
+            putString(KEY_ROUTINES_V2, serializeRoutines(combined))
+            putInt(KEY_ROUTINES_MIGRATED_V2, 1)
+            for (key in legacyKeys) {
+                remove(key)
+            }
+        }
+    }
+
+    private fun saveRoutines(routines: List<Routine>) {
+        store.edit {
+            putString(KEY_ROUTINES_V2, serializeRoutines(routines))
+        }
+    }
+
+    private fun serializeRoutines(routines: List<Routine>): String =
+        routines.sortedWith(ROUTINE_ORDER).joinToString("\n") { routine ->
+            val days = DayOfWeek.entries
+                .filter { it in routine.daysOfWeek }
+                .joinToString(",") { it.value.toString() }
+            val targets = BlockTarget.entries
+                .filter { it in routine.targets }
+                .joinToString(",") { it.key }
+            val enabledFlag = if (routine.enabled) "1" else "0"
+            listOf(
+                encodeField(routine.id),
+                encodeField(routine.name),
+                routine.startMinuteOfDay.toString(),
+                routine.endMinuteOfDay.toString(),
+                days,
+                targets,
+                enabledFlag
+            ).joinToString("|")
+        }
+
+    private fun parseRoutines(raw: String): List<Routine> {
+        if (raw.isBlank()) return emptyList()
+        val parsed = ArrayList<Routine>()
+        for (line in raw.split('\n')) {
+            if (line.isBlank()) continue
+            val fields = line.split('|')
+            if (fields.size != 7) continue
+
+            val id = decodeField(fields[0])
+            if (id.isBlank()) continue
+            val name = decodeField(fields[1])
+            val start = fields[2].toIntOrNull() ?: continue
+            val end = fields[3].toIntOrNull() ?: continue
+
+            val days = fields[4].split(',')
+                .mapNotNull { token ->
+                    val value = token.trim().toIntOrNull()
+                    if (value != null && value in 1..7) DayOfWeek.of(value) else null
+                }
+                .toSet()
+
+            val targets = fields[5].split(',')
+                .mapNotNull { token -> BlockTarget.fromKey(token.trim()) }
+                .toSet()
+
+            val enabled = when (fields[6].trim()) {
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> continue
+            }
+
+            val routine = Routine(
+                id = id,
+                name = name,
+                startMinuteOfDay = start,
+                endMinuteOfDay = end,
+                daysOfWeek = days,
+                targets = targets,
+                enabled = enabled
+            )
+            if (routine.isValid()) {
+                parsed.add(routine)
+            }
+        }
+        return parsed.distinctBy { it.id }.sortedWith(ROUTINE_ORDER)
+    }
+
     companion object {
         const val PREFS_NAME = "short_blocker_focus_prefs"
+        const val KEY_ROUTINES_V2 = "routines_v2"
+        private const val KEY_ROUTINES_MIGRATED_V2 = "routines_migrated_v2"
         private const val KEY_FOCUS_END_EPOCH_MS = "focus_end_epoch_ms"
         private const val PREFIX_ROUTINES = "routines_"
 
-        private fun routinesKey(target: BlockTarget): String = "$PREFIX_ROUTINES${target.key}"
+        private val ROUTINE_ORDER: Comparator<Routine> =
+            compareBy<Routine> { it.startMinuteOfDay }
+                .thenBy { it.endMinuteOfDay }
+                .thenBy { it.name }
+                .thenBy { it.id }
+
+        private fun legacyRoutinesKey(target: BlockTarget): String = "$PREFIX_ROUTINES${target.key}"
+
+        private fun encodeField(raw: String): String {
+            val sb = StringBuilder(raw.length)
+            for (ch in raw) {
+                when (ch) {
+                    '%' -> sb.append("%25")
+                    '|' -> sb.append("%7C")
+                    '\n' -> sb.append("%0A")
+                    '\r' -> sb.append("%0D")
+                    else -> sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun decodeField(encoded: String): String {
+            val sb = StringBuilder(encoded.length)
+            var i = 0
+            while (i < encoded.length) {
+                if (encoded[i] == '%' && i + 2 < encoded.length) {
+                    when (encoded.substring(i + 1, i + 3)) {
+                        "25" -> {
+                            sb.append('%')
+                            i += 3
+                            continue
+                        }
+
+                        "7C" -> {
+                            sb.append('|')
+                            i += 3
+                            continue
+                        }
+
+                        "0A" -> {
+                            sb.append('\n')
+                            i += 3
+                            continue
+                        }
+
+                        "0D" -> {
+                            sb.append('\r')
+                            i += 3
+                            continue
+                        }
+                    }
+                }
+                sb.append(encoded[i])
+                i++
+            }
+            return sb.toString()
+        }
     }
 }

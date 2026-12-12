@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Short Blocker</string>
     <string name="accessibility_service_label">Short Blocker</string>
-    <string name="accessibility_service_description">Bloque les Reels Instagram, les Shorts YouTube et les jeux sélectionnés. Écoute uniquement les applications activées.</string>
+    <string name="accessibility_service_description">Bloque les Reels Instagram, les Shorts YouTube, TikTok et les jeux sélectionnés. Écoute uniquement les applications activées.</string>
     <string name="service_status_label">Service d\'accessibilité</string>
     <string name="status_active">Actif</string>
     <string name="status_inactive">Inactif</string>
@@ -14,7 +14,7 @@
     <string name="update_dialog_message">Pensez à désactiver le Bloqueur automatique sur Samsung avant d\'installer la mise à jour (Paramètres &gt; Sécurité et confidentialité &gt; Bloqueur automatique), puis à le réactiver immédiatement après l\'installation.</string>
     <string name="update_dialog_security_settings">Paramètres sécurité</string>
     <string name="update_dialog_download">Télécharger</string>
-    <string name="version_up_to_date_format">v%1$s · À jour</string>
+    <string name="version_up_to_date_format">v%1$s - À jour</string>
     <string name="version_offline_format">v%1$s</string>
     <string name="restricted_help_toggle">Bouton grisé ? Voir l\'aide</string>
     <string name="restricted_help_hide">Masquer l\'aide</string>
@@ -24,11 +24,13 @@
     <string name="section_games">JEUX</string>
     <string name="label_insta_reels">Insta Reels</string>
     <string name="label_youtube_shorts">YouTube Shorts</string>
+    <string name="label_tiktok">TikTok</string>
     <string name="label_brawl_stars">Brawl Stars</string>
     <string name="label_clash_of_clans">Clash of Clans</string>
     <string name="label_clash_royale">Clash Royale</string>
     <string name="cd_instagram_logo">Logo Instagram</string>
     <string name="cd_youtube_logo">Logo YouTube</string>
+    <string name="cd_tiktok_logo">Logo TikTok</string>
     <string name="cd_brawl_stars_logo">Logo Brawl Stars</string>
     <string name="cd_clash_of_clans_logo">Logo Clash of Clans</string>
     <string name="cd_clash_royale_logo">Logo Clash Royale</string>
@@ -37,11 +39,11 @@
     <string name="tab_focus">Focus</string>
     <string name="stats_blocked_today_label">BLOQUÉS AUJOURD\'HUI</string>
     <string name="stats_blocked_all_time_label">TOTAL BLOQUÉ</string>
-    <string name="stats_section_7_days">REELS &amp; SHORTS · 7 JOURS</string>
+    <string name="stats_section_7_days">REELS &amp; SHORTS - 7 JOURS</string>
     <string name="stats_peak_hour_label">Heure de pic</string>
     <string name="stats_last_block_label">Dernier blocage</string>
     <string name="stats_section_by_app">PAR APPLICATION</string>
-    <string name="stats_app_count_format">%1$d auj. · %2$d total</string>
+    <string name="stats_app_count_format">%1$d auj. - %2$d total</string>
     <string name="stats_reset_action">Réinitialiser les stats</string>
     <string name="stats_reset_dialog_title">Réinitialiser les stats ?</string>
     <string name="stats_reset_dialog_message">Tous les compteurs et l\'historique local seront remis à zéro.</string>
@@ -52,7 +54,7 @@
     <string name="focus_pomodoro_stop">Arrêter</string>
     <string name="focus_pomodoro_hint">Verrouille toutes les cibles sans notification.</string>
     <string name="focus_pomodoro_active_subtitle">Toutes les cibles sont verrouillées</string>
-    <string name="focus_active_banner_format">Mode Focus actif · fin dans %1$s</string>
+    <string name="focus_active_banner_format">Mode Focus actif - fin dans %1$s</string>
     <string name="focus_duration_25">25 min</string>
     <string name="focus_duration_60">60 min</string>
     <string name="focus_duration_90">90 min</string>

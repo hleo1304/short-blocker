@@ -24,6 +24,9 @@ keystore.properties
 *.aab
 version.json
 
+# Local planning notes
+PLAY_STORE_PLAN.md
+
 # OS
 .DS_Store
 Thumbs.db

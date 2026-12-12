@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_new_blocked_week_label">BLOQUÉS CETTE SEMAINE</string>
+    <string name="stats_new_section_7_days">ACTIVITÉ - 7 JOURS</string>
+    <string name="stats_new_metric_blocks">Bloqués</string>
+    <string name="stats_new_metric_time">Temps</string>
+    <string name="stats_new_metric_scrolls">Scrolls</string>
+    <string name="stats_new_filter_all">Tous</string>
+    <string name="stats_new_filter_insta">Insta</string>
+    <string name="stats_new_filter_youtube">YouTube</string>
+    <string name="stats_new_filter_tiktok">TikTok</string>
+    <string name="stats_new_today_short">Auj.</string>
+    <string name="stats_new_today_full">Aujourd\'hui</string>
+    <string name="stats_new_avg_format">moy. %1$s</string>
+    <string name="stats_new_day_total_format">Total : %1$s</string>
+    <string name="stats_new_detail_blocks">Bloqués</string>
+    <string name="stats_new_detail_time">Temps</string>
+    <string name="stats_new_detail_scrolls">Scrolls</string>
+    <string name="stats_new_no_data">Aucune donnée sur les 7 derniers jours.</string>
+    <string name="stats_new_app_period_format">%1$s auj. / %2$s 7j</string>
+</resources>
