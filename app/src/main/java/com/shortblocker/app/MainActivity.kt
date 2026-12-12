@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,7 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +87,9 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private enum class MainTab {
     BLOCKER,
@@ -174,6 +182,16 @@ private fun ShortBlockerScreen(
     var showRestrictedHelp by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    val currentLanguage = remember(preferences) {
+        preferences.resolveEffectiveLanguage()
+    }
+    val onSelectLanguage: (String) -> Unit = { targetLang ->
+        if (targetLang != currentLanguage) {
+            preferences.setLanguageOverride(targetLang)
+            onLanguageChanged()
+        }
+    }
 
     var manualStates by remember { mutableStateOf(preferences.getAllManualStates()) }
     var routines by remember { mutableStateOf(focusPreferences.getRoutines()) }
@@ -331,10 +349,6 @@ private fun ShortBlockerScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        val currentLanguage = remember(preferences) {
-            preferences.resolveEffectiveLanguage()
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -347,14 +361,8 @@ private fun ShortBlockerScreen(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
-            LanguageTogglePill(
-                currentLanguage = currentLanguage,
-                onSelectLanguage = { targetLang ->
-                    if (targetLang != currentLanguage) {
-                        preferences.setLanguageOverride(targetLang)
-                        onLanguageChanged()
-                    }
-                }
+            SettingsGearButton(
+                onClick = { showSettingsDialog = true }
             )
         }
 
@@ -405,6 +413,8 @@ private fun ShortBlockerScreen(
                     nowDateTime = nowDateTime,
                     updateStatus = updateStatus,
                     currentVersionName = BuildConfig.VERSION_NAME,
+                    currentLanguage = currentLanguage,
+                    onSelectLanguage = onSelectLanguage,
                     onToggleTarget = { target, enabled ->
                         preferences.setTargetBlocked(target, enabled)
                         manualStates = preferences.getAllManualStates()
@@ -497,6 +507,28 @@ private fun ShortBlockerScreen(
                 showResetDialog = false
             },
             onDismiss = { showResetDialog = false }
+        )
+    }
+
+    if (showSettingsDialog) {
+        SettingsDialog(
+            isServiceEnabled = isServiceEnabled,
+            currentLanguage = currentLanguage,
+            updateStatus = updateStatus,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            onOpenAccessibilitySettings = {
+                showSettingsDialog = false
+                AccessibilityServiceUtils.openAccessibilitySettings(context)
+            },
+            onSelectLanguage = { targetLang ->
+                showSettingsDialog = false
+                onSelectLanguage(targetLang)
+            },
+            onDownloadUpdate = {
+                showSettingsDialog = false
+                showUpdateDialog = true
+            },
+            onDismiss = { showSettingsDialog = false }
         )
     }
 }
@@ -843,6 +875,229 @@ private fun RestrictedSettingsHelpSection(
             }
         }
     }
+}
+
+@Composable
+private fun SettingsGearButton(
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, PureBlack)
+    ) {
+        Box(
+            modifier = Modifier.size(36.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val strokeWidth = 1.6.dp.toPx()
+                val outerR = size.minDimension * 0.34f
+                val innerR = size.minDimension * 0.14f
+                val toothInner = size.minDimension * 0.34f
+                val toothOuter = size.minDimension * 0.48f
+
+                drawCircle(
+                    color = PureBlack,
+                    radius = outerR,
+                    center = center,
+                    style = Stroke(width = strokeWidth)
+                )
+                drawCircle(
+                    color = PureBlack,
+                    radius = innerR,
+                    center = center,
+                    style = Stroke(width = strokeWidth)
+                )
+                for (i in 0 until 8) {
+                    val angle = i * (PI / 4.0)
+                    val dx = cos(angle).toFloat()
+                    val dy = sin(angle).toFloat()
+                    drawLine(
+                        color = PureBlack,
+                        start = Offset(center.x + dx * toothInner, center.y + dy * toothInner),
+                        end = Offset(center.x + dx * toothOuter, center.y + dy * toothOuter),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    isServiceEnabled: Boolean,
+    currentLanguage: String,
+    updateStatus: UpdateStatus,
+    currentVersionName: String,
+    onOpenAccessibilitySettings: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PureWhite,
+        titleContentColor = PureBlack,
+        textContentColor = PureBlack,
+        shape = RoundedCornerShape(16.dp),
+        title = {
+            Text(
+                text = stringResource(R.string.settings_dialog_title),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.service_status_label),
+                            color = PureBlack,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isServiceEnabled) PureBlack else Color.Transparent)
+                                    .border(1.2.dp, PureBlack, CircleShape)
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (isServiceEnabled) R.string.status_active else R.string.status_inactive
+                                ),
+                                color = PureBlack.copy(alpha = 0.7f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onOpenAccessibilitySettings,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isServiceEnabled) Color.Transparent else PureBlack,
+                            contentColor = if (isServiceEnabled) PureBlack else PureWhite
+                        ),
+                        border = BorderStroke(1.dp, PureBlack),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        elevation = null
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isServiceEnabled) R.string.action_settings else R.string.action_activate
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = PureBlack.copy(alpha = 0.12f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_language_label),
+                        color = PureBlack,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LanguageTogglePill(
+                        currentLanguage = currentLanguage,
+                        onSelectLanguage = onSelectLanguage
+                    )
+                }
+
+                HorizontalDivider(color = PureBlack.copy(alpha = 0.12f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_version_label),
+                            color = PureBlack,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val statusText = when (updateStatus) {
+                            is UpdateStatus.UpdateAvailable -> stringResource(
+                                R.string.update_available_format,
+                                updateStatus.versionName
+                            )
+                            UpdateStatus.UpToDate -> stringResource(
+                                R.string.version_up_to_date_format,
+                                currentVersionName
+                            )
+                            UpdateStatus.Unknown -> stringResource(
+                                R.string.version_offline_format,
+                                currentVersionName
+                            )
+                        }
+                        Text(
+                            text = statusText,
+                            color = PureBlack.copy(alpha = 0.7f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (updateStatus is UpdateStatus.UpdateAvailable) {
+                        Button(
+                            onClick = onDownloadUpdate,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PureBlack,
+                                contentColor = PureWhite
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            elevation = null
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_update),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = PureBlack)
+            ) {
+                Text(
+                    text = stringResource(R.string.action_close),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    )
 }
 
 @Composable

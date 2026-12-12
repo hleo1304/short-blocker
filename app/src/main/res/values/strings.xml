@@ -8,6 +8,10 @@
     <string name="status_inactive">Inactive</string>
     <string name="action_activate">Enable</string>
     <string name="action_settings">Settings</string>
+    <string name="action_close">Close</string>
+    <string name="settings_dialog_title">Settings</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_version_label">Version</string>
     <string name="action_update">Update</string>
     <string name="update_available_format">Update available (v%1$s)</string>
     <string name="update_dialog_title">Update available</string>

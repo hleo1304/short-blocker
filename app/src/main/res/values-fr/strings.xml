@@ -8,6 +8,10 @@
     <string name="status_inactive">Inactif</string>
     <string name="action_activate">Activer</string>
     <string name="action_settings">Paramètres</string>
+    <string name="action_close">Fermer</string>
+    <string name="settings_dialog_title">Paramètres</string>
+    <string name="settings_language_label">Langue</string>
+    <string name="settings_version_label">Version</string>
     <string name="action_update">Mettre à jour</string>
     <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
     <string name="update_dialog_title">Mise à jour disponible</string>
