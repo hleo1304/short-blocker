@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hleo1304.github.io/short-blocker/sitemap.xml
