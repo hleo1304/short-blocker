@@ -2,6 +2,7 @@ package com.shortblocker.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Locale
 
 /**
  * Stores user toggle states and onboarding completion in [SharedPreferences] with immediate persistence.
@@ -25,6 +26,27 @@ class BlockerPreferences internal constructor(
 
     fun setOnboardingCompleted(completed: Boolean) {
         putBooleanPref(KEY_ONBOARDING_COMPLETED, completed)
+    }
+
+    fun getLanguageOverride(): String? {
+        val raw = store.getString(KEY_APP_LANGUAGE, null)?.trim()?.lowercase(Locale.ROOT)
+        return if (raw == LANG_FR || raw == LANG_EN) raw else null
+    }
+
+    fun setLanguageOverride(languageCode: String?) {
+        val normalized = languageCode?.trim()?.lowercase(Locale.ROOT)
+        store.edit {
+            if (normalized == LANG_FR || normalized == LANG_EN) {
+                putString(KEY_APP_LANGUAGE, normalized)
+            } else {
+                remove(KEY_APP_LANGUAGE)
+            }
+        }
+    }
+
+    fun resolveEffectiveLanguage(defaultLocale: Locale = Locale.getDefault()): String {
+        getLanguageOverride()?.let { return it }
+        return if (defaultLocale.language.equals(LANG_FR, ignoreCase = true)) LANG_FR else LANG_EN
     }
 
     fun isInstagramReelsBlocked(): Boolean =
@@ -128,6 +150,9 @@ class BlockerPreferences internal constructor(
     companion object {
         const val PREFS_NAME = "short_blocker_prefs"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        const val KEY_APP_LANGUAGE = "app_language"
+        const val LANG_FR = "fr"
+        const val LANG_EN = "en"
         const val KEY_BLOCK_INSTAGRAM_REELS = "block_instagram_reels"
         const val KEY_BLOCK_YOUTUBE_SHORTS = "block_youtube_shorts"
         const val KEY_BLOCK_TIKTOK = "block_tiktok"

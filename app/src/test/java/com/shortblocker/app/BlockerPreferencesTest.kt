@@ -6,8 +6,10 @@ import com.shortblocker.app.data.StatsStore
 import com.shortblocker.app.data.StatsStoreEditor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class BlockerPreferencesTest {
 
@@ -101,5 +103,26 @@ class BlockerPreferencesTest {
         assertFalse(updated.getValue(BlockTarget.BRAWL_STARS))
         assertFalse(updated.getValue(BlockTarget.CLASH_OF_CLANS))
         assertTrue(updated.getValue(BlockTarget.CLASH_ROYALE))
+    }
+
+    @Test
+    fun languageOverride_defaultsToNullAndPersistsFrAndEn() {
+        val store = InMemoryPrefsStore()
+        val prefs = BlockerPreferences(store)
+
+        assertNull(prefs.getLanguageOverride())
+        assertEquals(BlockerPreferences.LANG_FR, prefs.resolveEffectiveLanguage(Locale.FRENCH))
+        assertEquals(BlockerPreferences.LANG_EN, prefs.resolveEffectiveLanguage(Locale.ENGLISH))
+
+        prefs.setLanguageOverride("EN")
+        assertEquals(BlockerPreferences.LANG_EN, prefs.getLanguageOverride())
+        assertEquals(BlockerPreferences.LANG_EN, BlockerPreferences(store).resolveEffectiveLanguage(Locale.FRENCH))
+
+        prefs.setLanguageOverride("fr")
+        assertEquals(BlockerPreferences.LANG_FR, prefs.getLanguageOverride())
+        assertEquals(BlockerPreferences.LANG_FR, BlockerPreferences(store).resolveEffectiveLanguage(Locale.ENGLISH))
+
+        prefs.setLanguageOverride(null)
+        assertNull(prefs.getLanguageOverride())
     }
 }

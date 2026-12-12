@@ -1,7 +1,9 @@
 package com.shortblocker.app
 
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
@@ -79,6 +81,7 @@ import com.shortblocker.app.ui.theme.ShortBlockerTheme
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDateTime
+import java.util.Locale
 
 private enum class MainTab {
     BLOCKER,
@@ -87,6 +90,19 @@ private enum class MainTab {
 }
 
 class MainActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        val lang = BlockerPreferences(newBase).getLanguageOverride()
+        if (lang == BlockerPreferences.LANG_FR || lang == BlockerPreferences.LANG_EN) {
+            val locale = Locale.forLanguageTag(lang)
+            Locale.setDefault(locale)
+            val config = Configuration(newBase.resources.configuration)
+            config.setLocale(locale)
+            super.attachBaseContext(newBase.createConfigurationContext(config))
+        } else {
+            super.attachBaseContext(newBase)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,7 +123,9 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    ShortBlockerRoot()
+                    ShortBlockerRoot(
+                        onLanguageChanged = { recreate() }
+                    )
                 }
             }
         }
@@ -115,7 +133,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShortBlockerRoot() {
+private fun ShortBlockerRoot(
+    onLanguageChanged: () -> Unit
+) {
     val context = LocalContext.current
     val preferences = remember(context) { BlockerPreferences(context) }
     var showOnboarding by remember(preferences) {
@@ -130,13 +150,17 @@ private fun ShortBlockerRoot() {
             }
         )
     } else {
-        ShortBlockerScreen(preferences = preferences)
+        ShortBlockerScreen(
+            preferences = preferences,
+            onLanguageChanged = onLanguageChanged
+        )
     }
 }
 
 @Composable
 private fun ShortBlockerScreen(
-    preferences: BlockerPreferences
+    preferences: BlockerPreferences,
+    onLanguageChanged: () -> Unit
 ) {
     val context = LocalContext.current
     val statsPreferences = remember(context) { BlockerStatsPreferences(context) }
@@ -307,13 +331,32 @@ private fun ShortBlockerScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = stringResource(R.string.app_name),
-            color = PureBlack,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp
-        )
+        val currentLanguage = remember(preferences) {
+            preferences.resolveEffectiveLanguage()
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                color = PureBlack,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp
+            )
+            LanguageTogglePill(
+                currentLanguage = currentLanguage,
+                onSelectLanguage = { targetLang ->
+                    if (targetLang != currentLanguage) {
+                        preferences.setLanguageOverride(targetLang)
+                        onLanguageChanged()
+                    }
+                }
+            )
+        }
 
         TabSelector(
             selectedTab = selectedTab,
@@ -796,6 +839,44 @@ private fun RestrictedSettingsHelpSection(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageTogglePill(
+    currentLanguage: String,
+    onSelectLanguage: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, PureBlack)
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                BlockerPreferences.LANG_FR to "FR",
+                BlockerPreferences.LANG_EN to "EN"
+            ).forEach { (code, label) ->
+                val isSelected = currentLanguage == code
+                Surface(
+                    onClick = { onSelectLanguage(code) },
+                    shape = RoundedCornerShape(7.dp),
+                    color = if (isSelected) PureBlack else Color.Transparent
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) PureWhite else PureBlack,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
