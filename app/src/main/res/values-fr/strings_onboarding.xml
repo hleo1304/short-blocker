@@ -35,7 +35,7 @@
 
     <string name="onboarding_step1_badge">ÉTAPE 1</string>
     <string name="onboarding_step1_title">Paramètres restreints (Android 13+ / Samsung)</string>
-    <string name="onboarding_step1_body">Si l\'APK a été installé manuellement et que le bouton d\'accessibilité est grisé : appuyez une fois sur Short Blocker dans Accessibilité, ouvrez la fiche de l\'app ci-dessous, ouvrez le menu en haut à droite puis sélectionnez Autoriser les paramètres restreints.</string>
+    <string name="onboarding_step1_body">Si l\'APK a été installé manuellement et que le bouton d\'accessibilité est grisé : appuyez une première fois sur Short Blocker dans Accessibilité, puis ouvrez la fiche de l\'app ci-dessous. Cliquez sur les trois petits points en haut à droite puis sélectionnez Autoriser les paramètres restreints. Si les trois petits points n\'apparaissent pas tout de suite, patientez un petit moment puis rouvrez cette fiche.</string>
     <string name="onboarding_step1_button">Ouvrir la fiche de l\'app</string>
 
     <string name="onboarding_step2_badge">ÉTAPE 2</string>

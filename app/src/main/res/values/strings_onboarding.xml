@@ -35,7 +35,7 @@
 
     <string name="onboarding_step1_badge">STEP 1</string>
     <string name="onboarding_step1_title">Allow restricted settings (Android 13+ / Samsung)</string>
-    <string name="onboarding_step1_body">If you installed the APK directly and the Accessibility toggle is greyed out: tap Short Blocker once in Accessibility, open App Details below, open the top-right menu, and tap Allow restricted settings.</string>
+    <string name="onboarding_step1_body">If you installed the APK manually and the Accessibility toggle is greyed out: tap Short Blocker once in Accessibility, then open App Details below. Tap the three dots in the top-right corner and select Allow restricted settings. If the three dots do not appear right away, wait a moment and reopen App Details.</string>
     <string name="onboarding_step1_button">Open App Details</string>
 
     <string name="onboarding_step2_badge">STEP 2</string>
