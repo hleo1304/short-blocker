@@ -9,7 +9,7 @@
   var GITHUB_RELEASES_LIST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases?per_page=30';
   var GITHUB_RELEASE_LATEST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases/latest';
   var FALLBACK_APK_URL = 'https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk';
-  var RELEASE_CACHE_KEY = 'sb_release_cache_v4';
+  var RELEASE_CACHE_KEY = 'sb_release_cache_v5';
   var RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
   var FETCH_TIMEOUT_MS = 5000;
   const MIN_DISPLAY_DOWNLOADS = 25;
@@ -645,8 +645,17 @@
     var apkAssets = getApkAssets(release).filter(function (asset) {
       return isSafeHttpsUrl(asset.browser_download_url);
     });
+    var versionedAsset = null;
+    for (var a = 0; a < apkAssets.length; a++) {
+      if (/short-blocker-v.+\.apk$/i.test(apkAssets[a].name)) {
+        versionedAsset = apkAssets[a];
+        break;
+      }
+    }
 
-    var apkUrl = apkAssets.length > 0 ? apkAssets[0].browser_download_url : FALLBACK_APK_URL;
+    var apkUrl = versionedAsset
+      ? versionedAsset.browser_download_url
+      : (apkAssets.length > 0 ? apkAssets[0].browser_download_url : FALLBACK_APK_URL);
     var downloads = countReleaseApkDownloads(release);
     var htmlUrl = isSafeHttpsUrl(release.html_url) ? release.html_url : '';
     var publishedAt = typeof release.published_at === 'string' ? release.published_at : '';
@@ -801,7 +810,9 @@
         if (!info) {
           throw new Error('Unusable latest release payload');
         }
-        info.apkUrl = FALLBACK_APK_URL;
+        if (!info.apkUrl) {
+          info.apkUrl = FALLBACK_APK_URL;
+        }
         return info;
       })
       .catch(function () {

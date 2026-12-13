@@ -515,7 +515,9 @@ private fun ShortBlockerScreen(
             },
             onDownload = {
                 showUpdateDialog = false
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.LATEST_APK_URL))
+                val targetUrl = (updateStatus as? UpdateStatus.UpdateAvailable)?.apkUrl
+                    ?: UpdateChecker.LATEST_APK_URL
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
                 runCatching { context.startActivity(intent) }
             },
             onDismiss = { showUpdateDialog = false }
