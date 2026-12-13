@@ -356,25 +356,6 @@ private fun ShortBlockerScreen(
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        AccessibilityStatusBanner(
-            isEnabled = isServiceEnabled,
-            onOpenSettings = {
-                AccessibilityServiceUtils.openAccessibilitySettings(context)
-            }
-        )
-
-        if (!isServiceEnabled) {
-            RestrictedSettingsHelpSection(
-                expanded = showRestrictedHelp,
-                onToggle = { showRestrictedHelp = !showRestrictedHelp },
-                onOpenAppDetails = {
-                    AccessibilityServiceUtils.openAppDetailsSettings(context)
-                }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -439,8 +420,6 @@ private fun ShortBlockerScreen(
                     nowDateTime = nowDateTime,
                     updateStatus = updateStatus,
                     currentVersionName = BuildConfig.VERSION_NAME,
-                    currentLanguage = currentLanguage,
-                    onSelectLanguage = onSelectLanguage,
                     onToggleTarget = { target, enabled ->
                         preferences.setTargetBlocked(target, enabled)
                         manualStates = preferences.getAllManualStates()

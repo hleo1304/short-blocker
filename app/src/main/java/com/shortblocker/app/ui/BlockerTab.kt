@@ -55,8 +55,6 @@ fun BlockerTabContent(
     nowDateTime: LocalDateTime,
     updateStatus: UpdateStatus,
     currentVersionName: String,
-    currentLanguage: String,
-    onSelectLanguage: (String) -> Unit,
     onToggleTarget: (BlockTarget, Boolean) -> Unit,
     onDownloadUpdate: () -> Unit
 ) {
@@ -102,8 +100,6 @@ fun BlockerTabContent(
         UpdateFooter(
             updateStatus = updateStatus,
             currentVersionName = currentVersionName,
-            currentLanguage = currentLanguage,
-            onSelectLanguage = onSelectLanguage,
             onDownloadUpdate = onDownloadUpdate
         )
     }
@@ -290,89 +286,60 @@ private fun BlockerTargetCard(
 private fun UpdateFooter(
     updateStatus: UpdateStatus,
     currentVersionName: String,
-    currentLanguage: String,
-    onSelectLanguage: (String) -> Unit,
     onDownloadUpdate: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
     ) {
-        Box(modifier = Modifier.weight(1f)) {
-            when (updateStatus) {
-                is UpdateStatus.UpdateAvailable -> {
-                    TextButton(
-                        onClick = onDownloadUpdate,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = PureBlack
+        when (updateStatus) {
+            is UpdateStatus.UpdateAvailable -> {
+                TextButton(
+                    onClick = onDownloadUpdate,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = PureBlack
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.update_available_format,
+                            updateStatus.versionName
                         ),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.update_available_format,
-                                updateStatus.versionName
-                            ),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textDecoration = TextDecoration.Underline,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                UpdateStatus.UpToDate -> {
-                    Text(
-                        text = stringResource(R.string.version_up_to_date_format, currentVersionName),
-                        color = PureBlack.copy(alpha = 0.55f),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline,
+                        textAlign = TextAlign.Center,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
-                }
-
-                UpdateStatus.Unknown -> {
-                    Text(
-                        text = stringResource(R.string.version_offline_format, currentVersionName),
-                        color = PureBlack.copy(alpha = 0.55f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(vertical = 6.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.width(8.dp))
+            UpdateStatus.UpToDate -> {
+                Text(
+                    text = stringResource(R.string.version_up_to_date_format, currentVersionName),
+                    color = PureBlack.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+            }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("fr" to "FR", "en" to "EN").forEach { (code, label) ->
-                val isSelected = currentLanguage == code
-                Surface(
-                    onClick = { onSelectLanguage(code) },
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (isSelected) PureBlack.copy(alpha = 0.08f) else Color.Transparent,
-                    border = if (isSelected) BorderStroke(1.dp, PureBlack.copy(alpha = 0.35f)) else null
-                ) {
-                    Text(
-                        text = label,
-                        color = PureBlack.copy(alpha = if (isSelected) 0.85f else 0.45f),
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
+            UpdateStatus.Unknown -> {
+                Text(
+                    text = stringResource(R.string.version_offline_format, currentVersionName),
+                    color = PureBlack.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
             }
         }
     }
