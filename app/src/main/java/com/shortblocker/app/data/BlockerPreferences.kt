@@ -13,7 +13,7 @@ class BlockerPreferences internal constructor(
 ) {
 
     constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     )
 
     private constructor(prefs: SharedPreferences) : this(

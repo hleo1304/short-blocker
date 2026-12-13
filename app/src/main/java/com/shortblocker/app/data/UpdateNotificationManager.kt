@@ -42,22 +42,25 @@ object UpdateNotificationManager {
     }
 
     fun schedulePeriodicCheck(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
+        runCatching {
+            val appContext = context.applicationContext ?: context
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
 
-        val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-            REPEAT_INTERVAL_HOURS,
-            TimeUnit.HOURS
-        )
-            .setConstraints(constraints)
-            .build()
+            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
+                REPEAT_INTERVAL_HOURS,
+                TimeUnit.HOURS
+            )
+                .setConstraints(constraints)
+                .build()
 
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+        }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {

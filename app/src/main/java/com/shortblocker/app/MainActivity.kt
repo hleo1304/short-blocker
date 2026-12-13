@@ -105,16 +105,23 @@ private enum class MainTab {
 class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
-        val lang = BlockerPreferences(newBase).getLanguageOverride()
-        if (lang == BlockerPreferences.LANG_FR || lang == BlockerPreferences.LANG_EN) {
-            val locale = Locale.forLanguageTag(lang)
-            Locale.setDefault(locale)
-            val config = Configuration(newBase.resources.configuration)
-            config.setLocale(locale)
-            super.attachBaseContext(newBase.createConfigurationContext(config))
-        } else {
-            super.attachBaseContext(newBase)
-        }
+        val localizedContext = runCatching {
+            val lang = newBase
+                .getSharedPreferences(BlockerPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(BlockerPreferences.KEY_APP_LANGUAGE, null)
+                ?.trim()
+                ?.lowercase(Locale.ROOT)
+            if (lang == BlockerPreferences.LANG_FR || lang == BlockerPreferences.LANG_EN) {
+                val locale = Locale.forLanguageTag(lang)
+                Locale.setDefault(locale)
+                val config = Configuration(newBase.resources.configuration)
+                config.setLocale(locale)
+                newBase.createConfigurationContext(config)
+            } else {
+                newBase
+            }
+        }.getOrDefault(newBase)
+        super.attachBaseContext(localizedContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
