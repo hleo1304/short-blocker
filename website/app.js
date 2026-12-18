@@ -507,9 +507,26 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4. FAQ Accordions
+  // 4. FAQ Accordions (<details>/<summary> with optional exclusive toggle)
   // ---------------------------------------------------------------------------
   function initFaqAccordions() {
+    var detailsItems = document.querySelectorAll('details.faq-item');
+    if (detailsItems.length) {
+      for (var d = 0; d < detailsItems.length; d++) {
+        detailsItems[d].addEventListener('toggle', function () {
+          if (!this.open) {
+            return;
+          }
+          for (var k = 0; k < detailsItems.length; k++) {
+            if (detailsItems[k] !== this && detailsItems[k].open) {
+              detailsItems[k].open = false;
+            }
+          }
+        });
+      }
+      return;
+    }
+
     var triggers = document.querySelectorAll('.faq-trigger');
     if (!triggers.length) {
       return;
@@ -525,7 +542,6 @@
         var isExpanded = currentTrigger.getAttribute('aria-expanded') === 'true';
         var nextState = !isExpanded;
 
-        // Close other open items for clean vertical rhythm
         if (nextState) {
           for (var j = 0; j < triggers.length; j++) {
             var otherTrigger = triggers[j];
