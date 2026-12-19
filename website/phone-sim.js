@@ -520,15 +520,16 @@
     theme: 'pure_light',
     activeTab: 'blocker',
     hiddenSpecialIds: [],
-    selectedAppIds: ['brawl', 'cr', 'reddit'],
+    selectedAppIds: ['netflix', 'snapchat', 'twitch', 'brawl'],
     manualStates: {
       insta: true,
       yt_shorts: false,
       yt_videos: false,
       tiktok: true,
-      brawl: true,
-      cr: true,
-      reddit: false
+      netflix: true,
+      snapchat: true,
+      twitch: false,
+      brawl: true
     },
     bulkExcludedIds: [],
     bulkFeedback: '',
@@ -544,7 +545,7 @@
         slot: '08:30 - 12:00',
         daysFr: 'Lun - Ven',
         daysEn: 'Mon - Fri',
-        targets: ['insta', 'yt_shorts', 'tiktok', 'reddit'],
+        targets: ['insta', 'yt_shorts', 'tiktok', 'snapchat'],
         active: true,
         locksNow: ['insta']
       },
@@ -555,7 +556,7 @@
         slot: '21:00 - 23:30',
         daysFr: 'Tous les jours',
         daysEn: 'Every day',
-        targets: ['insta', 'yt_shorts', 'yt_videos', 'tiktok'],
+        targets: ['insta', 'yt_shorts', 'yt_videos', 'tiktok', 'twitch'],
         active: false,
         locksNow: []
       },
@@ -566,7 +567,7 @@
         slot: '23:30 - 09:00',
         daysFr: 'Tous les jours',
         daysEn: 'Every day',
-        targets: ['insta', 'yt_shorts', 'yt_videos', 'tiktok', 'brawl', 'cr', 'reddit'],
+        targets: ['insta', 'yt_shorts', 'yt_videos', 'tiktok', 'netflix', 'snapchat', 'twitch', 'brawl'],
         active: false,
         locksNow: []
       }
