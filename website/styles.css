@@ -397,20 +397,20 @@ code {
 }
 
 .phone-frame[data-phone-theme="oled_dark"] {
-  --ph-bg: #000000;
-  --ph-surface: #000000;
-  --ph-surface-variant: #141414;
-  --ph-ink: #FFFFFF;
-  --ph-muted: #B8B8B8;
+  --ph-bg: #161616;
+  --ph-surface: #161616;
+  --ph-surface-variant: #222222;
+  --ph-ink: #EAEAEA;
+  --ph-muted: #A8A8A8;
   --ph-soft: #8E8E8E;
-  --ph-primary: #FFFFFF;
-  --ph-on-primary: #000000;
-  --ph-outline: #FFFFFF;
-  --ph-outline-variant: #303030;
-  --ph-toast-bg: #F4F4F4;
-  --ph-toast-ink: #000000;
+  --ph-primary: #EAEAEA;
+  --ph-on-primary: #161616;
+  --ph-outline: #B8B8B8;
+  --ph-outline-variant: #333333;
+  --ph-toast-bg: #EAEAEA;
+  --ph-toast-ink: #161616;
   --ph-scrim: rgba(0, 0, 0, 0.72);
-  --ph-bar-muted: rgba(255, 255, 255, 0.2);
+  --ph-bar-muted: rgba(234, 234, 234, 0.2);
 }
 
 .phone-frame[data-phone-theme="e_ink_paper"] {

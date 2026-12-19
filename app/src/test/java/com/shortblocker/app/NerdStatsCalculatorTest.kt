@@ -225,41 +225,4 @@ class NerdStatsCalculatorTest {
         assertEquals(BlockTarget.YoutubeShorts, redditTransfer?.sourceShortVideoTarget)
         assertEquals(6.0, redditTransfer?.liftRatio ?: 0.0, 0.01)
     }
-
-    @Test
-    fun exporters_produceCleanJsonAndMarkdownWithProperEscapingAndNoForbiddenChars() {
-        val store = InMemoryStatsStore()
-        val prefs = BlockerStatsPreferences(store)
-        val today = LocalDate.of(2026, 12, 19)
-        val customApp = BlockTarget.GenericApp("com.example.reader")
-        prefs.recordBlock(BlockTarget.TikTok, date = today, hourOfDay = 19, nowEpochMs = 1_700_000_000_000L)
-        prefs.recordTimeSeconds(customApp, deltaSeconds = 300, date = today, hourOfDay = 19, nowEpochMs = 1_700_000_000_000L)
-
-        val raw = prefs.getNerdStatsRawData(today = today, configuredTargets = BlockTarget.builtInSpecialTargets + customApp)
-        val report = NerdStatsCalculator.compute(raw, generatedAtIso = "2026-12-19T19:30:00")
-        val labels = mapOf(
-            BlockTarget.TikTok to "TikTok",
-            customApp to "Reader \"Pro\" \\ Beta"
-        )
-
-        val json = NerdStatsCalculator.exportAsJson(report, labels)
-        val markdown = NerdStatsCalculator.exportAsMarkdown(report, labels)
-
-        assertTrue(json.startsWith("{"))
-        assertTrue(json.endsWith("}"))
-        assertTrue(json.contains("\"generatedAt\": \"2026-12-19T19:30:00\""))
-        assertTrue(json.contains("\"Reader \\\"Pro\\\" \\\\ Beta\""))
-        assertTrue(json.contains("\"hourly24h\""))
-
-        assertTrue(markdown.contains("# Short Blocker - Stats for nerds"))
-        assertTrue(markdown.contains("## 24h Hourly Summary"))
-        assertTrue(markdown.contains("## Advanced Metrics"))
-        assertTrue(markdown.contains("Reader \"Pro\" \\ Beta"))
-
-        val forbiddenChars = listOf('\u2014', '\u2013', '\u00B7', '\u2022', '\u25E6', '\u25AA', '\u25CF', '\u2023')
-        for (ch in forbiddenChars) {
-            assertFalse("Forbidden char $ch found in JSON export", json.contains(ch))
-            assertFalse("Forbidden char $ch found in Markdown export", markdown.contains(ch))
-        }
-    }
 }

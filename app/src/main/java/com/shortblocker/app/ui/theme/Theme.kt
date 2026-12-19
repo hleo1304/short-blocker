@@ -31,22 +31,22 @@ private val PureLightColorScheme = lightColorScheme(
 )
 
 private val OledDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFFFFFFF),
-    onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFFFFFFFF),
-    onPrimaryContainer = Color(0xFF000000),
-    secondary = Color(0xFFFFFFFF),
-    onSecondary = Color(0xFF000000),
-    secondaryContainer = Color(0xFF141414),
-    onSecondaryContainer = Color(0xFFFFFFFF),
-    background = Color(0xFF000000),
-    onBackground = Color(0xFFFFFFFF),
-    surface = Color(0xFF000000),
-    onSurface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFF141414),
-    onSurfaceVariant = Color(0xFFB8B8B8),
-    outline = Color(0xFFFFFFFF),
-    outlineVariant = Color(0xFF303030)
+    primary = Color(0xFFEAEAEA),
+    onPrimary = Color(0xFF161616),
+    primaryContainer = Color(0xFFEAEAEA),
+    onPrimaryContainer = Color(0xFF161616),
+    secondary = Color(0xFFEAEAEA),
+    onSecondary = Color(0xFF161616),
+    secondaryContainer = Color(0xFF222222),
+    onSecondaryContainer = Color(0xFFEAEAEA),
+    background = Color(0xFF161616),
+    onBackground = Color(0xFFEAEAEA),
+    surface = Color(0xFF161616),
+    onSurface = Color(0xFFEAEAEA),
+    surfaceVariant = Color(0xFF222222),
+    onSurfaceVariant = Color(0xFFA8A8A8),
+    outline = Color(0xFFB8B8B8),
+    outlineVariant = Color(0xFF333333)
 )
 
 private val EInkPaperColorScheme = lightColorScheme(

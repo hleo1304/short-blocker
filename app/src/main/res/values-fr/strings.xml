@@ -18,7 +18,7 @@
     <string name="settings_feedback_action">Proposer un feedback</string>
     <string name="changelog_info_cd">Voir les nouveautés</string>
     <string name="changelog_dialog_title">Nouveautés de la mise à jour</string>
-    <string name="changelog_current_notes">- Ajout et blocage de n\'importe quelle application installée en plus des Reels, Shorts et TikTok\n- Blocage optionnel des vidéos YouTube longues\n- Quotas différenciés par jour de la semaine\n- Bouton rapide Tout activer / Tout désactiver avec exclusions personnalisables\n- Mini-notifications discrètes de temps restant avant la fin d\'un quota\n- Nouvel écran Customisation : 4 thèmes minimalistes (Clair Pur, Noir Pur OLED, Papier E-Ink, Ardoise Minimaliste), visibilité des cibles, filtres des graphiques Stats, ordre personnalisé et choix de la langue FR/EN</string>
+    <string name="changelog_current_notes">- Ajout et blocage de n\'importe quelle application installée en plus des Reels, Shorts et TikTok\n- Blocage optionnel des vidéos YouTube longues\n- Quotas différenciés par jour de la semaine\n- Bouton rapide Tout activer / Tout désactiver avec exclusions personnalisables\n- Mini-notifications discrètes de temps restant avant la fin d\'un quota\n- Nouvel écran Customisation : 4 thèmes minimalistes (Clair Pur, Charbon, Papier E-Ink, Ardoise Minimaliste), visibilité des cibles, filtres des graphiques Stats, ordre personnalisé et choix de la langue FR/EN</string>
     <string name="action_update">Mettre à jour</string>
     <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
     <string name="update_dialog_title">Mise à jour disponible</string>
@@ -140,7 +140,7 @@
     <string name="custom_visibility_locked_note">Verrouillée par une règle Focus active</string>
     <string name="custom_section_themes">THÈMES MINIMALISTES</string>
     <string name="custom_theme_pure_light">Clair Pur</string>
-    <string name="custom_theme_oled_dark">Noir Pur OLED</string>
+    <string name="custom_theme_oled_dark">Charbon</string>
     <string name="custom_theme_e_ink_paper">Papier E-Ink</string>
     <string name="custom_theme_minimal_slate">Ardoise Minimaliste</string>
     <string name="custom_theme_selected_badge">Actif</string>

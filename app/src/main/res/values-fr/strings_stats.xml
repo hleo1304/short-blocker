@@ -74,10 +74,4 @@
     <string name="nerd_transfer_empty">Pas assez de jours ou aucun report positif observé.</string>
     <string name="nerd_transfer_source_generic">Vidéo courte</string>
     <string name="nerd_transfer_row_format">Fort : %1$s / Faible : %2$s (x : %3$s)</string>
-    <string name="nerd_section_export">EXPORT LOCAL</string>
-    <string name="nerd_export_privacy_note">Les exports restent strictement sur votre appareil et sont copiés dans le presse-papiers uniquement au clic.</string>
-    <string name="nerd_export_json">Copier JSON</string>
-    <string name="nerd_export_markdown">Copier Markdown</string>
-    <string name="nerd_export_copied_json">JSON copié dans le presse-papiers.</string>
-    <string name="nerd_export_copied_markdown">Markdown copié dans le presse-papiers.</string>
 </resources>

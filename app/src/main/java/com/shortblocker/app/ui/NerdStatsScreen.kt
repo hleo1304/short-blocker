@@ -1,7 +1,5 @@
 package com.shortblocker.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -57,30 +55,22 @@ import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerStatsCalculator
 import com.shortblocker.app.data.ImpulsivityMetrics
-import com.shortblocker.app.data.NerdStatsCalculator
 import com.shortblocker.app.data.NerdStatsReport
 import com.shortblocker.app.data.RollingTrendStats
 import com.shortblocker.app.data.StatsMetric
 import com.shortblocker.app.data.TargetShareEntry
 import com.shortblocker.app.data.UsageTransferInsight
 import com.shortblocker.app.data.WeekdayWeekendStats
-import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val HOURS_IN_DAY = 24
-private const val COPY_FEEDBACK_DURATION_MS = 3_000L
 
 private val NerdMetricOptions = listOf(
     StatsMetric.BLOCKS to R.string.stats_new_metric_blocks,
     StatsMetric.TIME_SECONDS to R.string.stats_new_metric_time,
     StatsMetric.SCROLLS to R.string.stats_new_metric_scrolls
 )
-
-private enum class ExportFeedbackKind {
-    JSON,
-    MARKDOWN
-}
 
 @Composable
 fun NerdStatsScreen(
@@ -180,12 +170,6 @@ fun NerdStatsScreen(
 
                 UsageTransfersCard(
                     transfers = report.usageTransfers,
-                    targetLabels = targetLabels
-                )
-
-                NerdSectionHeader(title = stringResource(R.string.nerd_section_export))
-                LocalExportCard(
-                    report = report,
                     targetLabels = targetLabels
                 )
 
@@ -1361,109 +1345,6 @@ private fun UsageTransfersCard(
             }
         }
     }
-}
-
-@Composable
-private fun LocalExportCard(
-    report: NerdStatsReport,
-    targetLabels: Map<BlockTarget, String>
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    var copiedFeedback by remember { mutableStateOf<ExportFeedbackKind?>(null) }
-
-    LaunchedEffect(copiedFeedback) {
-        if (copiedFeedback != null) {
-            delay(COPY_FEEDBACK_DURATION_MS)
-            copiedFeedback = null
-        }
-    }
-
-    NerdCard {
-        Text(
-            text = stringResource(R.string.nerd_export_privacy_note),
-            color = colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
-            lineHeight = 16.sp
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                onClick = {
-                    val json = NerdStatsCalculator.exportAsJson(report, targetLabels)
-                    copyToClipboard(context, "short_blocker_stats_json", json)
-                    copiedFeedback = ExportFeedbackKind.JSON
-                },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(10.dp),
-                color = colorScheme.surface,
-                border = BorderStroke(1.5.dp, colorScheme.outline)
-            ) {
-                Box(
-                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.nerd_export_json),
-                        color = colorScheme.onSurface,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Surface(
-                onClick = {
-                    val markdown = NerdStatsCalculator.exportAsMarkdown(report, targetLabels)
-                    copyToClipboard(context, "short_blocker_stats_markdown", markdown)
-                    copiedFeedback = ExportFeedbackKind.MARKDOWN
-                },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(10.dp),
-                color = colorScheme.surface,
-                border = BorderStroke(1.5.dp, colorScheme.outline)
-            ) {
-                Box(
-                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.nerd_export_markdown),
-                        color = colorScheme.onSurface,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        val currentFeedback = copiedFeedback
-        if (currentFeedback != null) {
-            val feedbackRes = when (currentFeedback) {
-                ExportFeedbackKind.JSON -> R.string.nerd_export_copied_json
-                ExportFeedbackKind.MARKDOWN -> R.string.nerd_export_copied_markdown
-            }
-            Text(
-                text = stringResource(feedbackRes),
-                color = colorScheme.onSurface,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
-            )
-        }
-    }
-}
-
-private fun copyToClipboard(context: Context, label: String, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 private fun formatMetricValue(context: Context, value: Int, metric: StatsMetric): String = when (metric) {

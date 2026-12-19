@@ -18,7 +18,7 @@
     <string name="settings_feedback_action">Send feedback</string>
     <string name="changelog_info_cd">View what\'s new</string>
     <string name="changelog_dialog_title">What\'s new</string>
-    <string name="changelog_current_notes">- Block any installed application in addition to Reels, Shorts, and TikTok\n- Optional YouTube long-form Videos blocking\n- Per-day quotas with custom limits for each day of the week\n- Quick Enable all / Disable all button with configurable exclusions\n- Discreet remaining-time mini-notifications before a quota runs out\n- New Customization screen: 4 minimalist themes (Light, OLED Black, E-Ink Paper, Minimal Slate), target visibility, Stats chart filters, custom ordering, and FR/EN language</string>
+    <string name="changelog_current_notes">- Block any installed application in addition to Reels, Shorts, and TikTok\n- Optional YouTube long-form Videos blocking\n- Per-day quotas with custom limits for each day of the week\n- Quick Enable all / Disable all button with configurable exclusions\n- Discreet remaining-time mini-notifications before a quota runs out\n- New Customization screen: 4 minimalist themes (Light, Charcoal, E-Ink Paper, Minimal Slate), target visibility, Stats chart filters, custom ordering, and FR/EN language</string>
     <string name="action_update">Update</string>
     <string name="update_available_format">Update available (v%1$s)</string>
     <string name="update_dialog_title">Update available</string>
@@ -140,7 +140,7 @@
     <string name="custom_visibility_locked_note">Locked by active Focus rule</string>
     <string name="custom_section_themes">MINIMALIST THEMES</string>
     <string name="custom_theme_pure_light">Pure Light</string>
-    <string name="custom_theme_oled_dark">Pure OLED Black</string>
+    <string name="custom_theme_oled_dark">Charcoal</string>
     <string name="custom_theme_e_ink_paper">E-Ink Paper</string>
     <string name="custom_theme_minimal_slate">Minimal Slate</string>
     <string name="custom_theme_selected_badge">Active</string>

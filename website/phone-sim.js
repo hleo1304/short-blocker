@@ -78,12 +78,14 @@
       customVis: 'CIBLES ET VISIBILITÉ',
       customVisNote: 'Masquer une cible intégrée désactive aussi son blocage manuel.',
       customVisLocked: 'Verrouillée par une règle Focus active',
+      customStats: 'GRAPHIQUES ET FILTRES STATS',
+      customStatsHint: 'Choisissez les cibles affichées dans les graphiques et filtres Stats.',
       customReset: "Réinitialiser l'affichage par défaut",
       customResetToast: 'Affichage réinitialisé par défaut',
       themeActive: 'Actif',
       themes: {
         pure_light: 'Clair Pur',
-        oled_dark: 'Noir Pur OLED',
+        oled_dark: 'Charbon',
         e_ink_paper: 'Papier E-Ink',
         minimal_slate: 'Ardoise Minimaliste'
       },
@@ -111,6 +113,7 @@
       statsJustNow: "à l'instant",
       statsMinsAgo: 'il y a 12 min',
       statsNoData: 'Aucune donnée enregistrée.',
+      statsAllHidden: 'Toutes les cibles sont masquées dans Stats. Réactivez-les dans Paramètres > Customisation.',
       statsNerdHint: 'Astuce : 10 clics rapides ou appui long sur Stats',
       daysShortChart: ['Jeu', 'Ven', 'Sam', 'Dim', 'Lun', 'Mar', 'Auj.'],
       daysFullChart: ['Jeudi', 'Vendredi', 'Samedi', 'Dimanche', 'Lundi', 'Mardi', "Aujourd'hui"],
@@ -178,13 +181,7 @@
       nerdProtectedBasis: 'Base prudente : 3 min par blocage évité.',
       nerdTimeShare: 'Part de temps par cible',
       nerdTransfers: "Reports d'usage observés",
-      nerdTransferRow: 'Fort : {h} / Faible : {l} (x : {x})',
-      nerdSecExport: 'EXPORT LOCAL',
-      nerdExportNote: 'Les exports restent strictement sur votre appareil.',
-      nerdCopyJson: 'Copier JSON',
-      nerdCopyMd: 'Copier Markdown',
-      nerdCopiedJson: 'JSON copié dans le presse-papiers',
-      nerdCopiedMd: 'Markdown copié dans le presse-papiers'
+      nerdTransferRow: 'Fort : {h} / Faible : {l} (x : {x})'
     },
     en: {
       demoBadge: 'Demo',
@@ -254,12 +251,14 @@
       customVis: 'TARGETS & VISIBILITY',
       customVisNote: 'Hiding a built-in target also disables its manual blocking.',
       customVisLocked: 'Locked by active Focus rule',
+      customStats: 'STATS CHARTS & FILTERS',
+      customStatsHint: 'Choose which targets appear in Stats charts and filters.',
       customReset: 'Reset display to defaults',
       customResetToast: 'Display reset to defaults',
       themeActive: 'Active',
       themes: {
         pure_light: 'Pure Light',
-        oled_dark: 'Pure OLED Black',
+        oled_dark: 'Charcoal',
         e_ink_paper: 'E-Ink Paper',
         minimal_slate: 'Minimal Slate'
       },
@@ -287,6 +286,7 @@
       statsJustNow: 'just now',
       statsMinsAgo: '12 min ago',
       statsNoData: 'No recorded activity.',
+      statsAllHidden: 'All targets are hidden in Stats. Re-enable them in Settings > Customization.',
       statsNerdHint: 'Tip: 10 quick taps or long press on Stats',
       daysShortChart: ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Today'],
       daysFullChart: ['Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Today'],
@@ -354,19 +354,13 @@
       nerdProtectedBasis: 'Conservative basis: 3 min per prevented block.',
       nerdTimeShare: 'Time share by target',
       nerdTransfers: 'Observed usage transfers',
-      nerdTransferRow: 'High: {h} / Low: {l} (lift: {x})',
-      nerdSecExport: 'LOCAL EXPORT',
-      nerdExportNote: 'Exports stay strictly on your device.',
-      nerdCopyJson: 'Copy JSON',
-      nerdCopyMd: 'Copy Markdown',
-      nerdCopiedJson: 'JSON copied to clipboard',
-      nerdCopiedMd: 'Markdown copied to clipboard'
+      nerdTransferRow: 'High: {h} / Low: {l} (lift: {x})'
     }
   };
 
   var THEME_META = [
     { id: 'pure_light', bg: '#FFFFFF', ink: '#000000' },
-    { id: 'oled_dark', bg: '#000000', ink: '#FFFFFF' },
+    { id: 'oled_dark', bg: '#161616', ink: '#EAEAEA' },
     { id: 'e_ink_paper', bg: '#F4F1EA', ink: '#1F1D1A' },
     { id: 'minimal_slate', bg: '#1B1F24', ink: '#E6EAF0' }
   ];
@@ -520,6 +514,7 @@
     theme: 'pure_light',
     activeTab: 'blocker',
     hiddenSpecialIds: [],
+    statsHiddenTargetIds: [],
     selectedAppIds: ['netflix', 'snapchat', 'twitch', 'brawl'],
     manualStates: {
       insta: true,
@@ -1166,12 +1161,14 @@
   // Stats Tab
   // ---------------------------------------------------------------------------
   function getEligibleStatsTargets(metric) {
-    if (metric === 'scrolls') {
-      return SPECIAL_TARGETS.filter(function (t) {
-        return t.supportsScrolls;
-      });
-    }
-    return getAllVisibleTargets();
+    var base = metric === 'scrolls'
+      ? SPECIAL_TARGETS.filter(function (t) {
+          return t.supportsScrolls;
+        })
+      : getAllVisibleTargets();
+    return base.filter(function (t) {
+      return state.statsHiddenTargetIds.indexOf(t.id) === -1;
+    });
   }
 
   function getTargetDayValue(target, metric, dayIdx) {
@@ -1216,11 +1213,13 @@
 
     if (isGroupedScrolls) {
       for (i = 0; i < 7; i++) {
-        var rInsta = getTargetDayValue(getSpecialTarget('insta'), 'scrolls', i);
-        var rYt = getTargetDayValue(getSpecialTarget('yt_shorts'), 'scrolls', i);
-        var rTt = getTargetDayValue(getSpecialTarget('tiktok'), 'scrolls', i);
-        daySeries.push({ insta: rInsta, yt_shorts: rYt, tiktok: rTt });
-        maxVal = Math.max(maxVal, rInsta, rYt, rTt);
+        var dayVals = [];
+        for (var eIdx = 0; eIdx < eligible.length; eIdx++) {
+          var vScroll = getTargetDayValue(eligible[eIdx], 'scrolls', i);
+          dayVals.push({ id: eligible[eIdx].id, val: vScroll });
+          maxVal = Math.max(maxVal, vScroll);
+        }
+        daySeries.push(dayVals);
       }
     } else {
       for (i = 0; i < 7; i++) {
@@ -1285,23 +1284,31 @@
       }
 
       if (isGroupedScrolls) {
-        var bw = 7;
-        var gap = 2;
-        var startX = cx - (bw * 3 + gap * 2) / 2;
-        var rec = daySeries[i];
-        var hI = rec.insta > 0 ? Math.max(4, (rec.insta / niceMax) * plotHeight) : 2;
-        var hY = rec.yt_shorts > 0 ? Math.max(4, (rec.yt_shorts / niceMax) * plotHeight) : 2;
-        var hT = rec.tiktok > 0 ? Math.max(4, (rec.tiktok / niceMax) * plotHeight) : 2;
-
-        parts.push(
-          '<rect x="' + startX.toFixed(1) + '" y="' + (plotBottom - hI).toFixed(1) + '" width="' + bw + '" height="' + hI.toFixed(1) + '" rx="1.5" fill="' + (rec.insta > 0 ? 'var(--ph-ink)' : 'var(--ph-bar-muted)') + '"></rect>'
-        );
-        parts.push(
-          '<rect x="' + (startX + bw + gap).toFixed(1) + '" y="' + (plotBottom - hY).toFixed(1) + '" width="' + bw + '" height="' + hY.toFixed(1) + '" rx="1.5" fill="' + (rec.yt_shorts > 0 ? 'url(#sim-yt-hatch)' : 'var(--ph-bar-muted)') + '"' + (rec.yt_shorts > 0 ? ' stroke="var(--ph-ink)" stroke-width="1"' : '') + '></rect>'
-        );
-        parts.push(
-          '<rect x="' + (startX + (bw + gap) * 2).toFixed(1) + '" y="' + (plotBottom - hT).toFixed(1) + '" width="' + bw + '" height="' + hT.toFixed(1) + '" rx="1.5" fill="' + (rec.tiktok > 0 ? 'var(--ph-bg)' : 'var(--ph-bar-muted)') + '"' + (rec.tiktok > 0 ? ' stroke="var(--ph-ink)" stroke-width="1.2"' : '') + '></rect>'
-        );
+        var recList = daySeries[i];
+        var barCount = recList.length;
+        if (barCount > 0) {
+          var bw = barCount === 1 ? 14 : (barCount === 2 ? 9 : 7);
+          var gap = 2;
+          var startX = cx - (bw * barCount + gap * (barCount - 1)) / 2;
+          for (var b = 0; b < barCount; b++) {
+            var item = recList[b];
+            var hBar = item.val > 0 ? Math.max(4, (item.val / niceMax) * plotHeight) : 2;
+            var bx = startX + b * (bw + gap);
+            var barFill = 'fill="var(--ph-bar-muted)"';
+            if (item.val > 0) {
+              if (item.id === 'yt_shorts') {
+                barFill = 'fill="url(#sim-yt-hatch)" stroke="var(--ph-ink)" stroke-width="1"';
+              } else if (item.id === 'tiktok') {
+                barFill = 'fill="var(--ph-bg)" stroke="var(--ph-ink)" stroke-width="1.2"';
+              } else {
+                barFill = 'fill="var(--ph-ink)"';
+              }
+            }
+            parts.push(
+              '<rect x="' + bx.toFixed(1) + '" y="' + (plotBottom - hBar).toFixed(1) + '" width="' + bw + '" height="' + hBar.toFixed(1) + '" rx="1.5" ' + barFill + '></rect>'
+            );
+          }
+        }
       } else {
         var val = daySeries[i];
         var singleW = 16;
@@ -1428,12 +1435,22 @@
         (breakdownParts.length > 0 ? ' (' + breakdownParts.join(' | ') + ')' : '');
 
       if (metric === 'scrolls') {
-        legendHtml =
-          '<div class="stats-legend">' +
-          '<span class="stats-legend-item"><span class="stats-legend-swatch stats-legend-swatch--solid"></span>Insta</span>' +
-          '<span class="stats-legend-item"><span class="stats-legend-swatch stats-legend-swatch--hatched"></span>' + escapeHtml(tr('ytShortsShort')) + '</span>' +
-          '<span class="stats-legend-item"><span class="stats-legend-swatch stats-legend-swatch--outline"></span>TikTok</span>' +
-          '</div>';
+        var scrollLegendItems = eligible
+          .map(function (t) {
+            var swClass =
+              t.id === 'yt_shorts'
+                ? 'stats-legend-swatch--hatched'
+                : (t.id === 'tiktok' ? 'stats-legend-swatch--outline' : 'stats-legend-swatch--solid');
+            return (
+              '<span class="stats-legend-item"><span class="stats-legend-swatch ' +
+              swClass +
+              '"></span>' +
+              escapeHtml(getTargetShortName(t)) +
+              '</span>'
+            );
+          })
+          .join('');
+        legendHtml = scrollLegendItems ? '<div class="stats-legend">' + scrollLegendItems + '</div>' : '';
       } else {
         var avgAll = (weekTotal / 7).toFixed(1);
         if (state.lang === 'fr') avgAll = avgAll.replace('.', ',');
@@ -1518,7 +1535,9 @@
       legendHtml +
       '</div>' +
       '<div class="app-section-label">' + escapeHtml(tr('statsSecByApp')) + '</div>' +
-      '<div class="app-list-card">' + appRowsHtml + '</div>' +
+      (appRowsHtml
+        ? '<div class="app-list-card">' + appRowsHtml + '</div>'
+        : '<div class="app-empty-card">' + escapeHtml(tr('statsAllHidden')) + '</div>') +
       '<div class="stats-nerd-hint">' + escapeHtml(tr('statsNerdHint')) + '</div>';
   }
 
@@ -2040,6 +2059,24 @@
       );
     }).join('');
 
+    var statsVisRows = getAllConfiguredTargets().map(function (t) {
+      var visibleInStats = state.statsHiddenTargetIds.indexOf(t.id) === -1;
+      return (
+        '<div class="app-row">' +
+        '<div class="app-row-icon">' + svgIcon(t.id, 15) + '</div>' +
+        '<div class="app-row-info">' +
+        '<div class="app-row-title">' + escapeHtml(getTargetName(t)) + '</div>' +
+        '</div>' +
+        renderSwitch(
+          visibleInStats,
+          getTargetName(t),
+          'data-stats-vis-toggle="' + escapeHtml(t.id) + '"',
+          false
+        ) +
+        '</div>'
+      );
+    }).join('');
+
     return (
       '<div class="sim-overlay-bar">' +
       '<div class="sim-overlay-bar-left">' +
@@ -2061,6 +2098,9 @@
       '<p class="sim-note-text">' + escapeHtml(tr('customVisNote')) + '</p>' +
       '<div class="app-list-card">' + visRows + '</div>' +
       '<button type="button" class="app-outline-cta" data-open-modal="app_picker">' + escapeHtml(tr('manageApps')) + '</button>' +
+      '<div class="app-section-label">' + escapeHtml(tr('customStats')) + '</div>' +
+      '<p class="sim-note-text">' + escapeHtml(tr('customStatsHint')) + '</p>' +
+      '<div class="app-list-card">' + statsVisRows + '</div>' +
       '<button type="button" class="app-outline-cta" data-custom-reset="1" style="margin-top:12px;">' + escapeHtml(tr('customReset')) + '</button>' +
       '</div>'
     );
@@ -2245,14 +2285,6 @@
       '<div class="nerd-transfer-box">' +
       '<div class="nerd-transfer-title">Insta Reels -&gt; ' + escapeHtml(getTargetName(subApp)) + '</div>' +
       '<div class="nerd-transfer-meta">' + escapeHtml(tr('nerdTransferRow', { h: '22m', l: '11m', x: '2.00x' })) + '</div>' +
-      '</div>' +
-      '</div>' +
-      '<div class="app-section-label">' + escapeHtml(tr('nerdSecExport')) + '</div>' +
-      '<div class="nerd-card">' +
-      '<div style="font-size:0.625rem;color:var(--ph-muted);margin-bottom:8px;">' + escapeHtml(tr('nerdExportNote')) + '</div>' +
-      '<div class="sim-mode-grid" style="margin-bottom:0;">' +
-      '<button type="button" class="sim-btn" data-nerd-export="json">' + escapeHtml(tr('nerdCopyJson')) + '</button>' +
-      '<button type="button" class="sim-btn" data-nerd-export="md">' + escapeHtml(tr('nerdCopyMd')) + '</button>' +
       '</div>' +
       '</div>' +
       '</div>'
@@ -2740,10 +2772,25 @@
         return;
       }
 
+      var statsVisBtn = target.closest('[data-stats-vis-toggle]');
+      if (statsVisBtn) {
+        var svId = statsVisBtn.getAttribute('data-stats-vis-toggle');
+        var svIdx = state.statsHiddenTargetIds.indexOf(svId);
+        if (svIdx === -1) {
+          state.statsHiddenTargetIds.push(svId);
+        } else {
+          state.statsHiddenTargetIds.splice(svIdx, 1);
+        }
+        renderAll();
+        emitInteract('stats-vis:' + svId);
+        return;
+      }
+
       if (target.closest('[data-custom-reset]')) {
         state.theme = 'pure_light';
         state.lang = 'fr';
         state.hiddenSpecialIds = [];
+        state.statsHiddenTargetIds = [];
         renderAll();
         showToast(tr('customResetToast'));
         emitInteract('custom:reset');
@@ -2792,20 +2839,6 @@
           state.nerd.selectedHour = state.nerd.selectedHour === hr ? null : hr;
           renderOverlayLayer();
         }
-        return;
-      }
-
-      var nerdExportBtn = target.closest('[data-nerd-export]');
-      if (nerdExportBtn) {
-        var fmt = nerdExportBtn.getAttribute('data-nerd-export');
-        var payload =
-          fmt === 'json'
-            ? JSON.stringify({ app: 'Short Blocker', version: '1.2.0', peakHour: '17h-18h', scrollSpeedPerMin: 1.8, impulsivity: 34 }, null, 2)
-            : '# Short Blocker v1.2.0 - Local Stats\n- Peak hour: 17h-18h\n- Scroll speed: 1.8/min\n- Impulsivity: 34/100';
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(payload).catch(function () {});
-        }
-        showToast(fmt === 'json' ? tr('nerdCopiedJson') : tr('nerdCopiedMd'));
         return;
       }
 

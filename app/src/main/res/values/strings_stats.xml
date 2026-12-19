@@ -74,10 +74,4 @@
     <string name="nerd_transfer_empty">Not enough multi-day data or no positive transfer observed yet.</string>
     <string name="nerd_transfer_source_generic">Short video</string>
     <string name="nerd_transfer_row_format">High: %1$s / Low: %2$s (lift: %3$s)</string>
-    <string name="nerd_section_export">LOCAL EXPORT</string>
-    <string name="nerd_export_privacy_note">Exports stay strictly on your device and are copied to the clipboard only when you tap below.</string>
-    <string name="nerd_export_json">Copy JSON</string>
-    <string name="nerd_export_markdown">Copy Markdown</string>
-    <string name="nerd_export_copied_json">JSON copied to clipboard.</string>
-    <string name="nerd_export_copied_markdown">Markdown copied to clipboard.</string>
 </resources>
