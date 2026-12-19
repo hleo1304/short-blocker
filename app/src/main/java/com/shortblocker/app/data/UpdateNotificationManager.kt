@@ -27,7 +27,7 @@ object UpdateNotificationManager {
     const val CHANNEL_ID = "short_blocker_updates"
     const val NOTIFICATION_ID = 1001
     const val WORK_NAME = "short_blocker_periodic_update_check"
-    const val REPEAT_INTERVAL_HOURS = 12L
+    const val REPEAT_INTERVAL_HOURS = 6L
 
     fun shouldNotifyUpdate(
         status: UpdateStatus,
@@ -57,7 +57,7 @@ object UpdateNotificationManager {
 
             WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request
             )
         }
