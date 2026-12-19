@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Short Blocker</string>
     <string name="accessibility_service_label">Short Blocker</string>
-    <string name="accessibility_service_description">Blocks Instagram Reels, YouTube Shorts, TikTok, and selected games. Listens only to enabled apps.</string>
+    <string name="accessibility_service_description">Blocks Instagram Reels, YouTube Shorts, YouTube Videos, TikTok, and your selected applications. Listens only to configured target apps.</string>
     <string name="service_status_label">Accessibility service</string>
     <string name="status_active">Active</string>
     <string name="status_inactive">Inactive</string>
@@ -10,8 +10,15 @@
     <string name="action_settings">Settings</string>
     <string name="action_close">Close</string>
     <string name="settings_dialog_title">Settings</string>
+    <string name="settings_customization_label">Customization</string>
+    <string name="settings_customization_action">Open</string>
     <string name="settings_language_label">Language</string>
     <string name="settings_version_label">Version</string>
+    <string name="settings_stats_label">Statistics</string>
+    <string name="settings_feedback_action">Send feedback</string>
+    <string name="changelog_info_cd">View what\'s new</string>
+    <string name="changelog_dialog_title">What\'s new</string>
+    <string name="changelog_current_notes">- Block any installed application in addition to Reels, Shorts, and TikTok\n- Optional YouTube long-form Videos blocking\n- Per-day quotas with custom limits for each day of the week\n- Quick Enable all / Disable all button with configurable exclusions\n- Discreet remaining-time mini-notifications before a quota runs out\n- New Customization screen: 4 minimalist themes (Light, OLED Black, E-Ink Paper, Minimal Slate), target visibility, Stats chart filters, custom ordering, and FR/EN language</string>
     <string name="action_update">Update</string>
     <string name="update_available_format">Update available (v%1$s)</string>
     <string name="update_dialog_title">Update available</string>
@@ -30,18 +37,35 @@
     <string name="action_open_app_details">Open app info</string>
     <string name="section_short_videos">SHORT VIDEOS</string>
     <string name="section_games">GAMES</string>
+    <string name="section_special_targets">VIDEOS &amp; FEEDS</string>
+    <string name="section_selected_apps">APPLICATIONS</string>
+    <string name="blocker_selected_apps_empty">No custom application added yet.</string>
+    <string name="blocker_manage_apps_button">+ Add / Manage applications</string>
     <string name="label_insta_reels">Insta Reels</string>
     <string name="label_youtube_shorts">YouTube Shorts</string>
+    <string name="label_youtube_videos">YouTube Videos</string>
     <string name="label_tiktok">TikTok</string>
     <string name="label_brawl_stars">Brawl Stars</string>
     <string name="label_clash_of_clans">Clash of Clans</string>
     <string name="label_clash_royale">Clash Royale</string>
     <string name="cd_instagram_logo">Instagram logo</string>
     <string name="cd_youtube_logo">YouTube logo</string>
+    <string name="cd_youtube_videos_logo">YouTube Videos logo</string>
     <string name="cd_tiktok_logo">TikTok logo</string>
     <string name="cd_brawl_stars_logo">Brawl Stars logo</string>
     <string name="cd_clash_of_clans_logo">Clash of Clans logo</string>
     <string name="cd_clash_royale_logo">Clash Royale logo</string>
+    <string name="cd_generic_app_icon">%1$s icon</string>
+
+    <!-- Application picker dialog -->
+    <string name="app_picker_title">Select applications</string>
+    <string name="app_picker_search_placeholder">Search an application...</string>
+    <string name="app_picker_empty_search">No matching application found.</string>
+    <string name="app_picker_empty_installed">No eligible installed applications found.</string>
+    <string name="app_picker_loading">Loading applications...</string>
+    <string name="app_picker_selected_count_format">%1$d selected</string>
+    <string name="app_picker_done">Done</string>
+    <string name="app_picker_uninstalled_badge">Uninstalled</string>
     <string name="tab_blocker">Blocker</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_focus">Focus</string>
@@ -108,4 +132,29 @@
     <string name="duration_hours_minutes_format">%1$dh%2$02d</string>
     <string name="duration_compact_seconds_format">%1$ds</string>
     <string name="duration_compact_minutes_format">%1$dm</string>
+
+    <!-- Customization screen -->
+    <string name="custom_screen_title">Customization</string>
+    <string name="custom_section_visibility">TARGETS &amp; VISIBILITY</string>
+    <string name="custom_visibility_hide_note">Hiding a built-in target also disables its manual blocking.</string>
+    <string name="custom_visibility_locked_note">Locked by active Focus rule</string>
+    <string name="custom_section_themes">MINIMALIST THEMES</string>
+    <string name="custom_theme_pure_light">Pure Light</string>
+    <string name="custom_theme_oled_dark">Pure OLED Black</string>
+    <string name="custom_theme_e_ink_paper">E-Ink Paper</string>
+    <string name="custom_theme_minimal_slate">Minimal Slate</string>
+    <string name="custom_theme_selected_badge">Active</string>
+    <string name="custom_section_stats">STATS CHARTS &amp; FILTERS</string>
+    <string name="custom_stats_hint">Choose which targets appear in Stats charts and filters.</string>
+    <string name="custom_section_layout">LAYOUT &amp; ORDERING</string>
+    <string name="custom_order_main_tabs">MAIN TABS</string>
+    <string name="custom_order_blocker_sections">BLOCKER SECTIONS</string>
+    <string name="custom_order_special_targets">SPECIAL TARGET CARDS</string>
+    <string name="custom_order_app_cards">APPLICATION CARDS</string>
+    <string name="custom_order_apps_hint">Add at least two applications to customize their card order.</string>
+    <string name="custom_move_up_cd">Move up</string>
+    <string name="custom_move_down_cd">Move down</string>
+    <string name="custom_reset_button">Reset display to defaults</string>
+    <string name="custom_reset_dialog_title">Reset display?</string>
+    <string name="custom_reset_dialog_message">Theme, hidden targets, stats filters, and custom ordering will return to defaults. Your apps and manual toggles are kept.</string>
 </resources>

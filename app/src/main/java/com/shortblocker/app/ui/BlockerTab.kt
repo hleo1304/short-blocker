@@ -1,6 +1,7 @@
 package com.shortblocker.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,23 +13,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -37,16 +50,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
+import com.shortblocker.app.data.BlockerSectionId
+import com.shortblocker.app.data.BulkToggleEngine
 import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.Routine
 import com.shortblocker.app.data.TargetCardDisplayState
 import com.shortblocker.app.data.UpdateStatus
-import com.shortblocker.app.ui.theme.PureBlack
 import java.time.LocalDateTime
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun BlockerTabContent(
+    visibleSpecialTargets: List<BlockTarget>,
+    selectedAppTargets: List<BlockTarget.GenericApp>,
+    blockerSectionOrder: List<BlockerSectionId>,
     manualStates: Map<BlockTarget, Boolean>,
+    bulkToggleExcludedKeys: Set<String>,
     routines: List<Routine>,
     focusEndEpochMs: Long,
     dailyLimitsMinutes: Map<BlockTarget, Int>,
@@ -55,9 +76,59 @@ fun BlockerTabContent(
     nowDateTime: LocalDateTime,
     updateStatus: UpdateStatus,
     currentVersionName: String,
+    remoteChangelog: String? = null,
     onToggleTarget: (BlockTarget, Boolean) -> Unit,
+    onApplyBulkToggle: (Map<BlockTarget, Boolean>) -> Unit,
+    onSaveBulkToggleExcludedKeys: (Set<String>) -> Unit,
+    onToggleSelectedApp: (packageName: String, selected: Boolean, label: String) -> Unit,
     onDownloadUpdate: () -> Unit
 ) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    var showChangelogDialog by remember { mutableStateOf(false) }
+    var showAppPickerDialog by remember { mutableStateOf(false) }
+    var showBulkSettingsDialog by remember { mutableStateOf(false) }
+    var bulkFeedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    val selectedPackages = remember(selectedAppTargets) {
+        selectedAppTargets.map { it.packageName }.toSet()
+    }
+    val allTargets = remember(visibleSpecialTargets, selectedAppTargets) {
+        visibleSpecialTargets + selectedAppTargets
+    }
+    val cardStatesByTarget = remember(
+        allTargets,
+        manualStates,
+        focusEndEpochMs,
+        routines,
+        dailyLimitsMinutes,
+        consumedSecondsToday,
+        nowEpochMs,
+        nowDateTime
+    ) {
+        allTargets.associateWith { target ->
+            FocusScheduleEngine.computeTargetCardState(
+                target = target,
+                isManualEnabled = manualStates[target] ?: target.defaultManualBlocked,
+                focusEndEpochMs = focusEndEpochMs,
+                routines = routines,
+                dailyLimitMinutes = dailyLimitsMinutes[target] ?: 0,
+                consumedSecondsToday = consumedSecondsToday[target] ?: 0,
+                nowEpochMs = nowEpochMs,
+                nowDateTime = nowDateTime
+            )
+        }
+    }
+    val statusKinds = remember(cardStatesByTarget) {
+        cardStatesByTarget.mapValues { it.value.statusKind }
+    }
+    val includedBulkTargets = remember(allTargets, bulkToggleExcludedKeys) {
+        BulkToggleEngine.resolveIncludedTargets(allTargets, bulkToggleExcludedKeys)
+    }
+    val shouldEnableAll = remember(includedBulkTargets, statusKinds, manualStates) {
+        BulkToggleEngine.shouldOfferEnableAll(includedBulkTargets, statusKinds, manualStates)
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -67,96 +138,497 @@ fun BlockerTabContent(
             FocusActiveBanner(remainingMs = pomodoroRemaining)
         }
 
-        TargetCardSection(
-            title = stringResource(R.string.section_short_videos),
-            infos = shortVideoTargetUiInfos(),
-            manualStates = manualStates,
-            routines = routines,
-            focusEndEpochMs = focusEndEpochMs,
-            dailyLimitsMinutes = dailyLimitsMinutes,
-            consumedSecondsToday = consumedSecondsToday,
-            nowEpochMs = nowEpochMs,
-            nowDateTime = nowDateTime,
-            onToggleTarget = onToggleTarget
+        QuickBulkToggleBar(
+            shouldEnableAll = shouldEnableAll,
+            hasIncludedTargets = includedBulkTargets.isNotEmpty(),
+            feedbackMessage = bulkFeedbackMessage,
+            onBulkAction = {
+                if (includedBulkTargets.isEmpty()) {
+                    bulkFeedbackMessage = context.getString(R.string.blocker_bulk_none_selected)
+                } else {
+                    val plan = BulkToggleEngine.plan(
+                        enable = shouldEnableAll,
+                        includedTargets = includedBulkTargets,
+                        manualStates = manualStates,
+                        statusKinds = statusKinds
+                    )
+                    if (plan.changes.isNotEmpty()) {
+                        onApplyBulkToggle(plan.changes)
+                    }
+                    bulkFeedbackMessage = when (plan.lockedSkipped.size) {
+                        0 -> null
+                        1 -> context.getString(R.string.blocker_bulk_locked_one)
+                        else -> context.getString(
+                            R.string.blocker_bulk_locked_many_format,
+                            plan.lockedSkipped.size
+                        )
+                    }
+                }
+            },
+            onOpenSettings = { showBulkSettingsDialog = true }
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        blockerSectionOrder.forEachIndexed { sectionIndex, sectionId ->
+            if (sectionIndex > 0) {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            when (sectionId) {
+                BlockerSectionId.SPECIAL_TARGETS -> {
+                    if (visibleSpecialTargets.isNotEmpty()) {
+                        TargetCardSection(
+                            title = stringResource(R.string.section_special_targets),
+                            targets = visibleSpecialTargets,
+                            cardStatesByTarget = cardStatesByTarget,
+                            nowDateTime = nowDateTime,
+                            onToggleTarget = { target, enabled ->
+                                bulkFeedbackMessage = null
+                                onToggleTarget(target, enabled)
+                            }
+                        )
+                    }
+                }
 
-        TargetCardSection(
-            title = stringResource(R.string.section_games),
-            infos = gameTargetUiInfos(),
-            manualStates = manualStates,
-            routines = routines,
-            focusEndEpochMs = focusEndEpochMs,
-            dailyLimitsMinutes = dailyLimitsMinutes,
-            consumedSecondsToday = consumedSecondsToday,
-            nowEpochMs = nowEpochMs,
-            nowDateTime = nowDateTime,
-            onToggleTarget = onToggleTarget
-        )
+                BlockerSectionId.APPS -> {
+                    TargetCardSection(
+                        title = stringResource(R.string.section_selected_apps),
+                        targets = selectedAppTargets,
+                        emptyText = stringResource(R.string.blocker_selected_apps_empty),
+                        cardStatesByTarget = cardStatesByTarget,
+                        nowDateTime = nowDateTime,
+                        onToggleTarget = { target, enabled ->
+                            bulkFeedbackMessage = null
+                            onToggleTarget(target, enabled)
+                        }
+                    )
+
+                    Button(
+                        onClick = { showAppPickerDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = colors.onSurface
+                        ),
+                        border = BorderStroke(1.dp, colors.outline),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        elevation = null
+                    ) {
+                        Text(
+                            text = stringResource(R.string.blocker_manage_apps_button),
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
         UpdateFooter(
             updateStatus = updateStatus,
             currentVersionName = currentVersionName,
-            onDownloadUpdate = onDownloadUpdate
+            onDownloadUpdate = onDownloadUpdate,
+            onShowChangelog = { showChangelogDialog = true }
+        )
+    }
+
+    if (showBulkSettingsDialog) {
+        BulkToggleSettingsDialog(
+            allTargets = allTargets,
+            excludedKeys = bulkToggleExcludedKeys,
+            onSave = { updatedExcluded ->
+                onSaveBulkToggleExcludedKeys(updatedExcluded)
+                bulkFeedbackMessage = null
+                showBulkSettingsDialog = false
+            },
+            onDismiss = { showBulkSettingsDialog = false }
+        )
+    }
+
+    if (showAppPickerDialog) {
+        AppPickerDialog(
+            selectedPackages = selectedPackages,
+            onTogglePackage = onToggleSelectedApp,
+            onDismiss = { showAppPickerDialog = false }
+        )
+    }
+
+    if (showChangelogDialog) {
+        ChangelogDialog(
+            currentVersionName = currentVersionName,
+            changelogText = remoteChangelog?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.changelog_current_notes),
+            onDismiss = { showChangelogDialog = false }
         )
     }
 }
 
 @Composable
+private fun QuickBulkToggleBar(
+    shouldEnableAll: Boolean,
+    hasIncludedTargets: Boolean,
+    feedbackMessage: String?,
+    onBulkAction: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val ink = colors.onSurface
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = onBulkAction,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (shouldEnableAll && hasIncludedTargets) colors.primary else Color.Transparent,
+                    contentColor = if (shouldEnableAll && hasIncludedTargets) colors.onPrimary else colors.onSurface
+                ),
+                border = BorderStroke(1.dp, colors.outline),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                elevation = null
+            ) {
+                Text(
+                    text = if (shouldEnableAll) {
+                        stringResource(R.string.blocker_bulk_enable_all)
+                    } else {
+                        stringResource(R.string.blocker_bulk_disable_all)
+                    },
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            val settingsCd = stringResource(R.string.blocker_bulk_settings_cd)
+            Surface(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, colors.outline),
+                modifier = Modifier
+                    .size(38.dp)
+                    .semantics { contentDescription = settingsCd }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.size(16.dp)) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val strokeWidth = 1.5.dp.toPx()
+                        val outerR = size.minDimension * 0.34f
+                        val innerR = size.minDimension * 0.14f
+                        val toothInner = size.minDimension * 0.34f
+                        val toothOuter = size.minDimension * 0.48f
+
+                        drawCircle(
+                            color = ink,
+                            radius = outerR,
+                            center = center,
+                            style = Stroke(width = strokeWidth)
+                        )
+                        drawCircle(
+                            color = ink,
+                            radius = innerR,
+                            center = center,
+                            style = Stroke(width = strokeWidth)
+                        )
+                        for (i in 0 until 8) {
+                            val angle = i * (PI / 4.0)
+                            val dx = cos(angle).toFloat()
+                            val dy = sin(angle).toFloat()
+                            drawLine(
+                                color = ink,
+                                start = Offset(center.x + dx * toothInner, center.y + dy * toothInner),
+                                end = Offset(center.x + dx * toothOuter, center.y + dy * toothOuter),
+                                strokeWidth = strokeWidth,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!feedbackMessage.isNullOrBlank()) {
+            Text(
+                text = feedbackMessage,
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BulkToggleSettingsDialog(
+    allTargets: List<BlockTarget>,
+    excludedKeys: Set<String>,
+    onSave: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val colors = MaterialTheme.colorScheme
+    var draftIncludedKeys by remember(allTargets, excludedKeys) {
+        mutableStateOf(allTargets.map { it.key }.filter { it !in excludedKeys }.toSet())
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        titleContentColor = colors.onSurface,
+        textContentColor = colors.onSurface,
+        shape = RoundedCornerShape(14.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.blocker_bulk_settings_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(R.string.blocker_bulk_settings_subtitle),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = { draftIncludedKeys = allTargets.map { it.key }.toSet() },
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, colors.outlineVariant)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.focus_apps_select_all),
+                            color = colors.onSurface,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = { draftIncludedKeys = emptySet() },
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, colors.outlineVariant)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.focus_apps_deselect_all),
+                            color = colors.onSurface,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                allTargets.forEach { target ->
+                    key(target.key) {
+                        val isIncluded = target.key in draftIncludedKeys
+                        val label = remember(target, configuration) {
+                            target.getDisplayName(context)
+                        }
+                        val iconCd = remember(target, configuration) {
+                            targetContentDescription(context, target)
+                        }
+                        Surface(
+                            onClick = {
+                                draftIncludedKeys = if (isIncluded) {
+                                    draftIncludedKeys - target.key
+                                } else {
+                                    draftIncludedKeys + target.key
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isIncluded) colors.outline else colors.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    MonochromeTargetIcon(
+                                        target = target,
+                                        contentDescription = iconCd,
+                                        tintForVector = colors.onSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = label,
+                                        color = colors.onSurface,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = isIncluded,
+                                    onCheckedChange = { checked ->
+                                        draftIncludedKeys = if (checked) {
+                                            draftIncludedKeys + target.key
+                                        } else {
+                                            draftIncludedKeys - target.key
+                                        }
+                                    },
+                                    colors = monochromeSwitchColors()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val excluded = allTargets
+                        .map { it.key }
+                        .filter { it !in draftIncludedKeys }
+                        .toSet()
+                    onSave(excluded)
+                },
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ),
+                elevation = null
+            ) {
+                Text(
+                    text = stringResource(R.string.focus_routine_save),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
+            ) {
+                Text(
+                    text = stringResource(R.string.focus_picker_cancel),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    )
+}
+
+@Composable
 private fun TargetCardSection(
     title: String,
-    infos: List<TargetUiInfo>,
-    manualStates: Map<BlockTarget, Boolean>,
-    routines: List<Routine>,
-    focusEndEpochMs: Long,
-    dailyLimitsMinutes: Map<BlockTarget, Int>,
-    consumedSecondsToday: Map<BlockTarget, Int>,
-    nowEpochMs: Long,
+    targets: List<BlockTarget>,
+    emptyText: String? = null,
+    cardStatesByTarget: Map<BlockTarget, TargetCardDisplayState>,
     nowDateTime: LocalDateTime,
     onToggleTarget: (BlockTarget, Boolean) -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     SectionHeader(title = title)
+
+    if (targets.isEmpty()) {
+        if (!emptyText.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) {
+                Text(
+                    text = emptyText,
+                    color = colors.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                )
+            }
+        }
+        return
+    }
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
 
-    infos.forEach { info ->
-        key(info.target) {
-            val isManualEnabled = manualStates[info.target] ?: true
-            val dailyLimitMinutes = dailyLimitsMinutes[info.target] ?: 0
-            val consumedSeconds = consumedSecondsToday[info.target] ?: 0
-            val cardState = remember(
-                info.target,
-                isManualEnabled,
-                focusEndEpochMs,
-                routines,
-                dailyLimitMinutes,
-                consumedSeconds,
-                nowEpochMs,
-                nowDateTime
-            ) {
-                FocusScheduleEngine.computeTargetCardState(
-                    target = info.target,
-                    isManualEnabled = isManualEnabled,
-                    focusEndEpochMs = focusEndEpochMs,
-                    routines = routines,
-                    dailyLimitMinutes = dailyLimitMinutes,
-                    consumedSecondsToday = consumedSeconds,
-                    nowEpochMs = nowEpochMs,
-                    nowDateTime = nowDateTime
-                )
+    targets.forEach { target ->
+        key(target.key) {
+            val label = remember(target, configuration) {
+                target.getDisplayName(context)
             }
+            val iconCd = remember(target, configuration) {
+                targetContentDescription(context, target)
+            }
+            val cardState = cardStatesByTarget[target] ?: TargetCardDisplayState(
+                isChecked = target.defaultManualBlocked,
+                isSwitchEnabled = true,
+                isLocked = false,
+                statusKind = if (target.defaultManualBlocked) {
+                    com.shortblocker.app.data.TargetCardStatusKind.MANUAL_ON
+                } else {
+                    com.shortblocker.app.data.TargetCardStatusKind.OFF_IDLE
+                },
+                subtitle = null
+            )
             val subtitle = remember(cardState, nowDateTime, configuration) {
                 FocusScheduleEngine.formatTargetCardSubtitle(context, cardState, nowDateTime)
             }
-            val onToggle = remember(info.target, onToggleTarget) {
-                { enabled: Boolean -> onToggleTarget(info.target, enabled) }
+            val onToggle = remember(target, onToggleTarget) {
+                { enabled: Boolean -> onToggleTarget(target, enabled) }
             }
             BlockerTargetCard(
-                info = info,
+                target = target,
+                label = label,
+                iconContentDescription = iconCd,
                 cardState = cardState,
                 subtitle = subtitle,
                 onToggle = onToggle
@@ -168,19 +640,20 @@ private fun TargetCardSection(
 @Composable
 private fun FocusActiveBanner(remainingMs: Long) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     LocalConfiguration.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, PureBlack)
+        border = BorderStroke(1.dp, colors.outline)
     ) {
         Text(
             text = stringResource(
                 R.string.focus_active_banner_format,
                 FocusScheduleEngine.formatRemainingDuration(context, remainingMs)
             ),
-            color = PureBlack,
+            color = colors.onSurface,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
@@ -193,11 +666,14 @@ private fun FocusActiveBanner(remainingMs: Long) {
 
 @Composable
 private fun BlockerTargetCard(
-    info: TargetUiInfo,
+    target: BlockTarget,
+    label: String,
+    iconContentDescription: String,
     cardState: TargetCardDisplayState,
     subtitle: String?,
     onToggle: (Boolean) -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         onClick = {
             if (cardState.isSwitchEnabled) {
@@ -208,7 +684,7 @@ private fun BlockerTargetCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.5.dp, PureBlack)
+        border = BorderStroke(1.5.dp, colors.outline)
     ) {
         Row(
             modifier = Modifier
@@ -221,17 +697,17 @@ private fun BlockerTargetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(
-                    painter = painterResource(id = info.iconRes),
-                    contentDescription = stringResource(info.contentDescRes),
-                    tint = PureBlack,
+                MonochromeTargetIcon(
+                    target = target,
+                    contentDescription = iconContentDescription,
+                    tintForVector = colors.onSurface,
                     modifier = Modifier.size(26.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(info.labelRes),
-                        color = PureBlack,
+                        text = label,
+                        color = colors.onSurface,
                         fontSize = 17.sp,
                         lineHeight = 21.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -247,13 +723,13 @@ private fun BlockerTargetCard(
                             if (cardState.isLocked) {
                                 LockIcon(
                                     modifier = Modifier.size(12.dp),
-                                    tint = PureBlack.copy(alpha = 0.72f),
+                                    tint = colors.onSurfaceVariant,
                                     contentDescription = stringResource(R.string.blocker_lock_cd)
                                 )
                             }
                             Text(
                                 text = subtitle,
-                                color = PureBlack.copy(alpha = if (cardState.isLocked) 0.72f else 0.6f),
+                                color = colors.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
                                 fontWeight = if (cardState.isLocked) FontWeight.Medium else FontWeight.Normal,
@@ -286,20 +762,24 @@ private fun BlockerTargetCard(
 private fun UpdateFooter(
     updateStatus: UpdateStatus,
     currentVersionName: String,
-    onDownloadUpdate: () -> Unit
+    onDownloadUpdate: () -> Unit,
+    onShowChangelog: () -> Unit
 ) {
-    Box(
+    val colors = MaterialTheme.colorScheme
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         when (updateStatus) {
             is UpdateStatus.UpdateAvailable -> {
                 TextButton(
                     onClick = onDownloadUpdate,
+                    modifier = Modifier.weight(1f, fill = false),
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = PureBlack
+                        contentColor = colors.onBackground
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = stringResource(
@@ -319,28 +799,113 @@ private fun UpdateFooter(
             UpdateStatus.UpToDate -> {
                 Text(
                     text = stringResource(R.string.version_up_to_date_format, currentVersionName),
-                    color = PureBlack.copy(alpha = 0.55f),
+                    color = colors.onSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 6.dp)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(vertical = 6.dp)
                 )
             }
 
             UpdateStatus.Unknown -> {
                 Text(
                     text = stringResource(R.string.version_offline_format, currentVersionName),
-                    color = PureBlack.copy(alpha = 0.55f),
+                    color = colors.onSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 6.dp)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(vertical = 6.dp)
                 )
             }
         }
+
+        VersionInfoBadge(onClick = onShowChangelog)
     }
+}
+
+@Composable
+private fun VersionInfoBadge(
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val label = stringResource(R.string.changelog_info_cd)
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier
+            .size(18.dp)
+            .semantics { contentDescription = label }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "i",
+                color = colors.onSurfaceVariant,
+                fontSize = 11.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChangelogDialog(
+    currentVersionName: String,
+    changelogText: String,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        titleContentColor = colors.onSurface,
+        textContentColor = colors.onSurface,
+        shape = RoundedCornerShape(14.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.changelog_dialog_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(R.string.version_offline_format, currentVersionName),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        },
+        text = {
+            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = changelogText,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
+            ) {
+                Text(
+                    text = stringResource(R.string.action_close),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    )
 }

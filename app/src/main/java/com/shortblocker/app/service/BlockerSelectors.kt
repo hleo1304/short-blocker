@@ -90,6 +90,49 @@ object BlockerSelectors {
         "$PACKAGE_YOUTUBE:id/reel_player_page_container"
     )
 
+    /**
+     * Player container IDs used by YouTube's standard (long-form) video watch player.
+     */
+    val YOUTUBE_WATCH_PLAYER_VIEW_IDS = arrayOf(
+        "$PACKAGE_YOUTUBE:id/watch_player",
+        "$PACKAGE_YOUTUBE:id/player_view",
+        "$PACKAGE_YOUTUBE:id/watch_mdx_layout",
+        "$PACKAGE_YOUTUBE:id/html5_video_player_view"
+    )
+
+    /**
+     * Watch-page panel/control IDs visible during active standard video playback.
+     */
+    val YOUTUBE_WATCH_PANEL_VIEW_IDS = arrayOf(
+        "$PACKAGE_YOUTUBE:id/watch_list",
+        "$PACKAGE_YOUTUBE:id/watch_while_time_bar_view",
+        "$PACKAGE_YOUTUBE:id/watch_metadata_panel",
+        "$PACKAGE_YOUTUBE:id/player_control_play_pause_replay_button",
+        "$PACKAGE_YOUTUBE:id/watch_player_overlay_container",
+        "$PACKAGE_YOUTUBE:id/time_bar_current_time"
+    )
+
+    /**
+     * Miniplayer container/control IDs visible when a YouTube video is minimized at the bottom.
+     */
+    val YOUTUBE_MINIPLAYER_VIEW_IDS = arrayOf(
+        "$PACKAGE_YOUTUBE:id/miniplayer",
+        "$PACKAGE_YOUTUBE:id/floaty_bar_controls_view",
+        "$PACKAGE_YOUTUBE:id/modern_miniplayer_close",
+        "$PACKAGE_YOUTUBE:id/modern_miniplayer_expand",
+        "$PACKAGE_YOUTUBE:id/miniplayer_bar"
+    )
+
+    /**
+     * Inline muted autoplay preview containers shown inside Home, Subscriptions, or Search feeds.
+     */
+    val YOUTUBE_INLINE_PREVIEW_VIEW_IDS = arrayOf(
+        "$PACKAGE_YOUTUBE:id/inline_player_container",
+        "$PACKAGE_YOUTUBE:id/inline_muted_controls",
+        "$PACKAGE_YOUTUBE:id/inline_player_overlay",
+        "$PACKAGE_YOUTUBE:id/inline_autoplay_controls"
+    )
+
     val TIKTOK_SCROLL_VIEW_ID_KEYWORDS = setOf(
         "viewpager",
         "view_pager",
@@ -126,14 +169,90 @@ object BlockerSelectors {
             packageName == PACKAGE_CLASH_OF_CLANS ||
             packageName == PACKAGE_CLASH_ROYALE
 
-    fun targetForPackage(packageName: String?): BlockTarget? = when {
-        packageName == PACKAGE_INSTAGRAM -> BlockTarget.INSTAGRAM_REELS
-        packageName == PACKAGE_YOUTUBE -> BlockTarget.YOUTUBE_SHORTS
-        isTikTokPackage(packageName) -> BlockTarget.TIKTOK
-        packageName == PACKAGE_BRAWL_STARS -> BlockTarget.BRAWL_STARS
-        packageName == PACKAGE_CLASH_OF_CLANS -> BlockTarget.CLASH_OF_CLANS
-        packageName == PACKAGE_CLASH_ROYALE -> BlockTarget.CLASH_ROYALE
-        else -> null
+    /**
+     * Resolves a package name to a single unambiguous [BlockTarget].
+     * Returns `null` for [PACKAGE_YOUTUBE] because it hosts both [BlockTarget.YoutubeShorts]
+     * and [BlockTarget.YoutubeVideos], which require UI hierarchy inspection to disambiguate.
+     */
+    fun resolveSinglePackageTarget(
+        packageName: String?,
+        selectedAppPackages: Set<String> = emptySet()
+    ): BlockTarget? {
+        if (packageName.isNullOrBlank()) return null
+        return when {
+            packageName == PACKAGE_INSTAGRAM -> BlockTarget.InstagramReels
+            packageName == PACKAGE_YOUTUBE -> null
+            isTikTokPackage(packageName) -> BlockTarget.TikTok
+            packageName in selectedAppPackages -> BlockTarget.forAppPackage(packageName)
+            else -> null
+        }
+    }
+
+    fun doesPackageMatchTarget(packageName: String?, target: BlockTarget): Boolean =
+        packageName != null && packageName in target.packageNames
+
+    /**
+     * Legacy single-package mapping. For [PACKAGE_YOUTUBE], callers that distinguish Shorts
+     * from long videos should use [resolveSinglePackageTarget] plus UI inspection.
+     */
+    fun targetForPackage(
+        packageName: String?,
+        selectedAppPackages: Set<String> = emptySet()
+    ): BlockTarget? {
+        resolveSinglePackageTarget(packageName, selectedAppPackages)?.let { return it }
+        return when {
+            packageName == PACKAGE_YOUTUBE -> BlockTarget.YoutubeShorts
+            isGamePackage(packageName) -> BlockTarget.forAppPackage(packageName)
+            else -> null
+        }
+    }
+
+    /**
+     * Returns true when a YouTube watch player node lies in the upper half of the root window
+     * (`playerTop < rootHeight / 2`) with width >= 50% and height >= 15% of root bounds.
+     * A minimized miniplayer sits in the lower half (`playerTop >= rootHeight / 2`) with `pivot_bar` visible.
+     */
+    fun isExpandedWatchPlayerBounds(
+        playerLeft: Int,
+        playerTop: Int,
+        playerRight: Int,
+        playerBottom: Int,
+        rootWidth: Int,
+        rootHeight: Int
+    ): Boolean {
+        if (rootWidth <= 0 || rootHeight <= 0) return false
+        if (playerRight <= 0 || playerBottom <= 0) return false
+        if (playerLeft >= rootWidth || playerTop >= rootHeight) return false
+        val playerWidth = (playerRight - playerLeft).toLong()
+        val playerHeight = (playerBottom - playerTop).toLong()
+        if (playerWidth <= 0L || playerHeight <= 0L) return false
+        if (playerTop >= rootHeight / 2) return false
+        return playerWidth * 100L >= rootWidth.toLong() * 50L &&
+            playerHeight * 100L >= rootHeight.toLong() * 15L
+    }
+
+    /**
+     * Pure predicate determining whether YouTube is displaying an expanded standard (long-form) video.
+     * Never triggers on Shorts, minimized miniplayers, inline muted feed previews, or pivot-bar feeds.
+     */
+    fun isYoutubeLongVideoState(
+        isShortsActive: Boolean,
+        hasMiniplayerVisible: Boolean,
+        hasInlinePreviewOnly: Boolean,
+        hasWatchPlayerVisible: Boolean,
+        hasWatchPanelVisible: Boolean,
+        isPivotBarVisible: Boolean,
+        isPlayerInUpperScreenWithWatchSize: Boolean
+    ): Boolean {
+        if (isShortsActive) return false
+        if (hasMiniplayerVisible) return false
+        if (hasInlinePreviewOnly) return false
+        if (!hasWatchPlayerVisible) return false
+        return if (isPivotBarVisible) {
+            isPlayerInUpperScreenWithWatchSize && hasWatchPanelVisible
+        } else {
+            isPlayerInUpperScreenWithWatchSize || hasWatchPanelVisible
+        }
     }
 
     fun isVideoFeedScrollEvent(
@@ -141,21 +260,21 @@ object BlockerSelectors {
         sourceViewId: String?,
         eventClassName: CharSequence?
     ): Boolean {
-        if (!target.isShortVideo) return false
+        if (!target.supportsScrolls) return false
         return when (target) {
-            BlockTarget.INSTAGRAM_REELS -> if (sourceViewId != null) {
+            BlockTarget.InstagramReels -> if (sourceViewId != null) {
                 sourceViewId in INSTAGRAM_REELS_SCROLL_VIEW_IDS
             } else {
                 isVerticalPagerClassName(eventClassName)
             }
 
-            BlockTarget.YOUTUBE_SHORTS -> if (sourceViewId != null) {
+            BlockTarget.YoutubeShorts -> if (sourceViewId != null) {
                 sourceViewId in YOUTUBE_SHORTS_SCROLL_VIEW_IDS
             } else {
                 isVerticalPagerClassName(eventClassName)
             }
 
-            BlockTarget.TIKTOK -> {
+            BlockTarget.TikTok -> {
                 val normalizedId = sourceViewId?.lowercase(Locale.ROOT)
                 if (normalizedId != null &&
                     TIKTOK_EXCLUDED_SCROLL_KEYWORDS.any { normalizedId.contains(it) }
@@ -167,9 +286,8 @@ object BlockerSelectors {
                 idMatches || isVerticalPagerClassName(eventClassName)
             }
 
-            BlockTarget.BRAWL_STARS,
-            BlockTarget.CLASH_OF_CLANS,
-            BlockTarget.CLASH_ROYALE -> false
+            BlockTarget.YoutubeVideos,
+            is BlockTarget.GenericApp -> false
         }
     }
 
@@ -186,20 +304,29 @@ object BlockerSelectors {
      * Never returns `null` or an empty array so Android never falls back to wildcard monitoring.
      */
     fun buildActivePackageNames(
-        instagramReels: Boolean,
-        youtubeShorts: Boolean,
-        tiktok: Boolean = false,
-        brawlStars: Boolean,
-        clashOfClans: Boolean,
-        clashRoyale: Boolean
+        instagramEnabled: Boolean = true,
+        youtubeEnabled: Boolean = true,
+        tiktokEnabled: Boolean = true,
+        customAppPackages: Collection<String> = emptyList()
     ): Array<String> {
-        val active = ArrayList<String>(8)
-        if (instagramReels) active.add(PACKAGE_INSTAGRAM)
-        if (youtubeShorts) active.add(PACKAGE_YOUTUBE)
-        if (tiktok) active.addAll(TIKTOK_PACKAGES)
-        if (brawlStars) active.add(PACKAGE_BRAWL_STARS)
-        if (clashOfClans) active.add(PACKAGE_CLASH_OF_CLANS)
-        if (clashRoyale) active.add(PACKAGE_CLASH_ROYALE)
+        val active = ArrayList<String>(5 + customAppPackages.size)
+        val seen = HashSet<String>(5 + customAppPackages.size)
+        fun addIfNew(pkg: String) {
+            if (seen.add(pkg)) active.add(pkg)
+        }
+        if (instagramEnabled) addIfNew(PACKAGE_INSTAGRAM)
+        if (youtubeEnabled) addIfNew(PACKAGE_YOUTUBE)
+        if (tiktokEnabled) {
+            for (pkg in TIKTOK_PACKAGES) {
+                addIfNew(pkg)
+            }
+        }
+        for (rawPkg in customAppPackages) {
+            val clean = rawPkg.trim()
+            if (BlockTarget.isValidPackageName(clean) && !BlockTarget.isExcludedPackage(clean)) {
+                addIfNew(clean)
+            }
+        }
         return if (active.isEmpty()) {
             arrayOf(IDLE_SENTINEL_PACKAGE)
         } else {
@@ -209,24 +336,26 @@ object BlockerSelectors {
 
     /**
      * Computes minimal `AccessibilityEvent` mask required for the active toggles:
-     * - `0` when all blockers are disabled,
-     * - `TYPE_WINDOW_STATE_CHANGED` only when solely TikTok or game blockers are active,
-     * - `TYPE_WINDOW_STATE_CHANGED | TYPE_WINDOW_CONTENT_CHANGED` when Reels or Shorts are active,
-     * - adds `TYPE_VIEW_SCROLLED` when scroll tracking is active on at least one short-video app.
+     * - `0` when all targets are disabled,
+     * - `TYPE_WINDOW_STATE_CHANGED` only when solely TikTok or custom apps are active,
+     * - `TYPE_WINDOW_STATE_CHANGED | TYPE_WINDOW_CONTENT_CHANGED` when Reels, Shorts, or YouTube videos are active,
+     * - adds `TYPE_VIEW_SCROLLED` when scroll tracking is active on at least one short-video app
+     *   (never for `YoutubeVideos` alone or generic apps).
      */
     fun buildActiveEventTypes(
         instagramReels: Boolean,
         youtubeShorts: Boolean,
+        youtubeVideos: Boolean = false,
         tiktok: Boolean = false,
-        anyGameEnabled: Boolean,
+        anyCustomAppEnabled: Boolean = false,
         trackScrolls: Boolean = false
     ): Int {
         var mask = when {
-            instagramReels || youtubeShorts ->
+            instagramReels || youtubeShorts || youtubeVideos ->
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                     AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
 
-            tiktok || anyGameEnabled -> AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            tiktok || anyCustomAppEnabled -> AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             else -> 0
         }
         if (trackScrolls && (instagramReels || youtubeShorts || tiktok)) {

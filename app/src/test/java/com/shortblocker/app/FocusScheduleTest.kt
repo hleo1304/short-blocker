@@ -846,4 +846,41 @@ class FocusScheduleTest {
         assertEquals(setOf(BlockTarget.TIKTOK, BlockTarget.INSTAGRAM_REELS), merged.targets)
         assertFalse(store.allKeys().contains("routines_instagram_reels"))
     }
+
+    @Test
+    fun focusPreferences_migratesLegacyV2GameKeysAndPersistsDynamicGenericAppsAndYoutubeVideos() {
+        val store = InMemoryFocusStore()
+        store.seedString(
+            FocusSchedulePreferences.KEY_ROUTINES_V2,
+            "r_legacy|Soir jeux|1260|1380|1,2,3,4,5|brawl_stars,clash_royale,youtube_shorts|1"
+        )
+
+        val prefs = FocusSchedulePreferences(store)
+        val migrated = prefs.getRoutines()
+        assertEquals(1, migrated.size)
+        assertEquals(
+            setOf(BlockTarget.BRAWL_STARS, BlockTarget.CLASH_ROYALE, BlockTarget.YOUTUBE_SHORTS),
+            migrated.single().targets
+        )
+        // Stored V2 string is rewritten to canonical app:com.supercell.* keys
+        val serializedAfterInit = store.getString(FocusSchedulePreferences.KEY_ROUTINES_V2, "") ?: ""
+        assertTrue(serializedAfterInit.contains("app:com.supercell.brawlstars"))
+        assertTrue(serializedAfterInit.contains("app:com.supercell.clashroyale"))
+
+        val customApp = BlockTarget.forAppPackage("com.discord")!!
+        val dynamicRoutine = Routine(
+            id = "r_dynamic",
+            name = "Deep Focus",
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 12 * 60,
+            daysOfWeek = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+            targets = setOf(BlockTarget.YOUTUBE_VIDEOS, customApp),
+            enabled = true
+        )
+        prefs.upsertRoutine(dynamicRoutine)
+
+        val reloaded = FocusSchedulePreferences(store).getRoutines()
+        val loadedDynamic = reloaded.first { it.id == "r_dynamic" }
+        assertEquals(setOf(BlockTarget.YOUTUBE_VIDEOS, customApp), loadedDynamic.targets)
+    }
 }

@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,9 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.shortblocker.app.R
+import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.service.AccessibilityServiceUtils
-import com.shortblocker.app.ui.theme.PureBlack
-import com.shortblocker.app.ui.theme.PureWhite
 
 private const val TOTAL_ONBOARDING_STEPS = 3
 
@@ -158,6 +156,7 @@ private fun OnboardingHeader(
     totalSteps: Int,
     onSkip: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -169,7 +168,7 @@ private fun OnboardingHeader(
         ) {
             Text(
                 text = stringResource(R.string.onboarding_step_format, currentStep + 1, totalSteps),
-                color = PureBlack,
+                color = colors.onBackground,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.sp,
@@ -180,7 +179,7 @@ private fun OnboardingHeader(
 
             TextButton(
                 onClick = onSkip,
-                colors = ButtonDefaults.textButtonColors(contentColor = PureBlack),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onBackground),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
@@ -206,7 +205,7 @@ private fun OnboardingHeader(
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(
-                            if (filled) PureBlack else PureBlack.copy(alpha = 0.16f)
+                            if (filled) colors.primary else colors.outlineVariant
                         )
                 )
             }
@@ -216,7 +215,9 @@ private fun OnboardingHeader(
 
 @Composable
 private fun WelcomeStepContent() {
-    val targets = remember { allTargetUiInfos() }
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val targets = remember { BlockTarget.builtInSpecialTargets }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -232,7 +233,7 @@ private fun WelcomeStepContent() {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             color = Color.Transparent,
-            border = BorderStroke(1.5.dp, PureBlack)
+            border = BorderStroke(1.5.dp, colors.outline)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -240,21 +241,21 @@ private fun WelcomeStepContent() {
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    targets.forEach { info ->
+                    targets.forEach { target ->
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .border(1.dp, PureBlack.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
+                                .size(38.dp)
+                                .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = painterResource(id = info.iconRes),
-                                contentDescription = stringResource(info.contentDescRes),
-                                tint = PureBlack,
-                                modifier = Modifier.size(19.dp)
+                            MonochromeTargetIcon(
+                                target = target,
+                                contentDescription = targetContentDescription(context, target),
+                                tintForVector = colors.onSurface,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -287,6 +288,7 @@ private fun WelcomeStepContent() {
 
 @Composable
 private fun DisclosureStepContent() {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -301,7 +303,7 @@ private fun DisclosureStepContent() {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             color = Color.Transparent,
-            border = BorderStroke(1.5.dp, PureBlack)
+            border = BorderStroke(1.5.dp, colors.outline)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -336,6 +338,7 @@ private fun ActivationStepContent(
     onOpenAppDetails: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -350,7 +353,7 @@ private fun ActivationStepContent(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = Color.Transparent,
-            border = BorderStroke(1.dp, PureBlack)
+            border = BorderStroke(1.dp, colors.outline)
         ) {
             Row(
                 modifier = Modifier
@@ -372,15 +375,15 @@ private fun ActivationStepContent(
                             .clip(CircleShape)
                             .then(
                                 if (isServiceEnabled) {
-                                    Modifier.background(PureBlack)
+                                    Modifier.background(colors.onSurface)
                                 } else {
-                                    Modifier.border(1.5.dp, PureBlack, CircleShape)
+                                    Modifier.border(1.5.dp, colors.outline, CircleShape)
                                 }
                             )
                     )
                     Text(
                         text = stringResource(R.string.onboarding_activation_status_label),
-                        color = PureBlack,
+                        color = colors.onSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -396,7 +399,7 @@ private fun ActivationStepContent(
                             R.string.onboarding_activation_status_inactive
                         }
                     ),
-                    color = PureBlack,
+                    color = colors.onSurface,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -425,7 +428,7 @@ private fun ActivationStepContent(
 
         Text(
             text = stringResource(R.string.onboarding_activation_auto_note),
-            color = PureBlack.copy(alpha = 0.65f),
+            color = colors.onSurfaceVariant,
             fontSize = 12.sp,
             lineHeight = 17.sp,
             modifier = Modifier.padding(horizontal = 2.dp)
@@ -439,6 +442,7 @@ private fun OnboardingTitleBlock(
     title: String,
     subtitle: String
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -446,7 +450,7 @@ private fun OnboardingTitleBlock(
         SectionHeader(title = eyebrow)
         Text(
             text = title,
-            color = PureBlack,
+            color = colors.onBackground,
             fontSize = 26.sp,
             lineHeight = 31.sp,
             fontWeight = FontWeight.Bold,
@@ -454,7 +458,7 @@ private fun OnboardingTitleBlock(
         )
         Text(
             text = subtitle,
-            color = PureBlack.copy(alpha = 0.72f),
+            color = colors.onSurfaceVariant,
             fontSize = 14.sp,
             lineHeight = 20.sp
         )
@@ -466,6 +470,7 @@ private fun OnboardingBulletRow(
     title: String,
     body: String
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -476,7 +481,7 @@ private fun OnboardingBulletRow(
                 .padding(top = 6.dp)
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(PureBlack)
+                .background(colors.onSurface)
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -484,14 +489,14 @@ private fun OnboardingBulletRow(
         ) {
             Text(
                 text = title,
-                color = PureBlack,
+                color = colors.onSurface,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = body,
-                color = PureBlack.copy(alpha = 0.7f),
+                color = colors.onSurfaceVariant,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
             )
@@ -508,11 +513,12 @@ private fun ActivationStepCard(
     isPrimaryButton: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.5.dp, PureBlack)
+        border = BorderStroke(1.5.dp, colors.outline)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -521,12 +527,12 @@ private fun ActivationStepCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(PureBlack)
+                    .background(colors.primary)
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = badge,
-                    color = PureWhite,
+                    color = colors.onPrimary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
@@ -535,7 +541,7 @@ private fun ActivationStepCard(
 
             Text(
                 text = title,
-                color = PureBlack,
+                color = colors.onSurface,
                 fontSize = 16.sp,
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold
@@ -543,7 +549,7 @@ private fun ActivationStepCard(
 
             Text(
                 text = body,
-                color = PureBlack.copy(alpha = 0.72f),
+                color = colors.onSurfaceVariant,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
             )
@@ -553,10 +559,10 @@ private fun ActivationStepCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isPrimaryButton) PureBlack else Color.Transparent,
-                    contentColor = if (isPrimaryButton) PureWhite else PureBlack
+                    containerColor = if (isPrimaryButton) colors.primary else Color.Transparent,
+                    contentColor = if (isPrimaryButton) colors.onPrimary else colors.onSurface
                 ),
-                border = BorderStroke(1.dp, PureBlack),
+                border = BorderStroke(1.dp, colors.outline),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 elevation = null
             ) {
@@ -580,6 +586,7 @@ private fun OnboardingBottomBar(
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val isFirstStep = currentStep == 0
     val isLastStep = currentStep >= totalSteps - 1
 
@@ -595,9 +602,9 @@ private fun OnboardingBottomBar(
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = PureBlack
+                    contentColor = colors.onSurface
                 ),
-                border = BorderStroke(1.dp, PureBlack),
+                border = BorderStroke(1.dp, colors.outline),
                 contentPadding = PaddingValues(vertical = 13.dp),
                 elevation = null
             ) {
@@ -617,8 +624,8 @@ private fun OnboardingBottomBar(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = PureBlack,
-                contentColor = PureWhite
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary
             ),
             contentPadding = PaddingValues(vertical = 13.dp),
             elevation = null

@@ -61,4 +61,39 @@ class UpdateCheckerTest {
             UpdateChecker.evaluateUpdate(currentVersionCode = 12, remote = null)
         )
     }
+
+    @Test
+    fun parseVersionJson_parsesOptionalChangelogAndPropagatesIt() {
+        val raw = """{"versionCode": 15, "versionName": "1.1.0", "changelog": "- First item\n- \"Second\" item"}"""
+        val parsed = UpdateChecker.parseVersionJson(raw)
+        assertEquals(
+            RemoteVersionInfo(
+                versionCode = 15,
+                versionName = "1.1.0",
+                changelog = "- First item\n- \"Second\" item"
+            ),
+            parsed
+        )
+
+        assertEquals(
+            UpdateStatus.UpdateAvailable(
+                versionName = "1.1.0",
+                versionCode = 15,
+                changelog = "- First item\n- \"Second\" item"
+            ),
+            UpdateChecker.evaluateUpdate(currentVersionCode = 14, remote = parsed)
+        )
+        assertEquals(
+            UpdateStatus.UpToDate,
+            UpdateChecker.evaluateUpdate(currentVersionCode = 15, remote = parsed)
+        )
+    }
+
+    @Test
+    fun parseVersionJson_ignoresBlankOrNullChangelog() {
+        val blank = """{"versionCode": 15, "versionName": "1.1.0", "changelog": "   "}"""
+        val nullVal = """{"versionCode": 15, "versionName": "1.1.0", "changelog": null}"""
+        assertNull(UpdateChecker.parseVersionJson(blank)?.changelog)
+        assertNull(UpdateChecker.parseVersionJson(nullVal)?.changelog)
+    }
 }

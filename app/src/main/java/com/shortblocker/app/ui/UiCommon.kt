@@ -1,5 +1,6 @@
 package com.shortblocker.app.ui
 
+import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -34,8 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
-import com.shortblocker.app.ui.theme.PureBlack
-import com.shortblocker.app.ui.theme.PureWhite
 
 data class TargetUiInfo(
     val target: BlockTarget,
@@ -44,61 +44,84 @@ data class TargetUiInfo(
     @param:StringRes val contentDescRes: Int
 )
 
-private val SHORT_VIDEO_TARGET_INFOS = listOf(
+private val SCROLL_CAPABLE_TARGET_INFOS = listOf(
     TargetUiInfo(
-        target = BlockTarget.INSTAGRAM_REELS,
+        target = BlockTarget.InstagramReels,
         iconRes = R.drawable.ic_instagram_mono,
         labelRes = R.string.label_insta_reels,
         contentDescRes = R.string.cd_instagram_logo
     ),
     TargetUiInfo(
-        target = BlockTarget.YOUTUBE_SHORTS,
+        target = BlockTarget.YoutubeShorts,
         iconRes = R.drawable.ic_youtube_mono,
         labelRes = R.string.label_youtube_shorts,
         contentDescRes = R.string.cd_youtube_logo
     ),
     TargetUiInfo(
-        target = BlockTarget.TIKTOK,
+        target = BlockTarget.TikTok,
         iconRes = R.drawable.ic_tiktok_mono,
         labelRes = R.string.label_tiktok,
         contentDescRes = R.string.cd_tiktok_logo
     )
 )
 
-private val GAME_TARGET_INFOS = listOf(
+private val BUILT_IN_TARGET_INFOS = listOf(
     TargetUiInfo(
-        target = BlockTarget.BRAWL_STARS,
-        iconRes = R.drawable.ic_brawlstars_mono,
-        labelRes = R.string.label_brawl_stars,
-        contentDescRes = R.string.cd_brawl_stars_logo
+        target = BlockTarget.InstagramReels,
+        iconRes = R.drawable.ic_instagram_mono,
+        labelRes = R.string.label_insta_reels,
+        contentDescRes = R.string.cd_instagram_logo
     ),
     TargetUiInfo(
-        target = BlockTarget.CLASH_OF_CLANS,
-        iconRes = R.drawable.ic_clashofclans_mono,
-        labelRes = R.string.label_clash_of_clans,
-        contentDescRes = R.string.cd_clash_of_clans_logo
+        target = BlockTarget.YoutubeShorts,
+        iconRes = R.drawable.ic_youtube_mono,
+        labelRes = R.string.label_youtube_shorts,
+        contentDescRes = R.string.cd_youtube_logo
     ),
     TargetUiInfo(
-        target = BlockTarget.CLASH_ROYALE,
-        iconRes = R.drawable.ic_clashroyale_mono,
-        labelRes = R.string.label_clash_royale,
-        contentDescRes = R.string.cd_clash_royale_logo
+        target = BlockTarget.YoutubeVideos,
+        iconRes = R.drawable.ic_youtube_mono,
+        labelRes = R.string.label_youtube_videos,
+        contentDescRes = R.string.cd_youtube_videos_logo
+    ),
+    TargetUiInfo(
+        target = BlockTarget.TikTok,
+        iconRes = R.drawable.ic_tiktok_mono,
+        labelRes = R.string.label_tiktok,
+        contentDescRes = R.string.cd_tiktok_logo
     )
 )
 
-private val ALL_TARGET_INFOS = SHORT_VIDEO_TARGET_INFOS + GAME_TARGET_INFOS
-
 private val TARGET_INFO_BY_TARGET: Map<BlockTarget, TargetUiInfo> =
-    ALL_TARGET_INFOS.associateBy { it.target }
+    BUILT_IN_TARGET_INFOS.associateBy { it.target }
 
-fun allTargetUiInfos(): List<TargetUiInfo> = ALL_TARGET_INFOS
+fun builtInTargetUiInfos(): List<TargetUiInfo> = BUILT_IN_TARGET_INFOS
 
-fun shortVideoTargetUiInfos(): List<TargetUiInfo> = SHORT_VIDEO_TARGET_INFOS
+fun allTargetUiInfos(): List<TargetUiInfo> = BUILT_IN_TARGET_INFOS
 
-fun gameTargetUiInfos(): List<TargetUiInfo> = GAME_TARGET_INFOS
+fun shortVideoTargetUiInfos(): List<TargetUiInfo> = SCROLL_CAPABLE_TARGET_INFOS
 
-fun targetUiInfoFor(target: BlockTarget): TargetUiInfo =
-    TARGET_INFO_BY_TARGET.getValue(target)
+fun targetUiInfoFor(target: BlockTarget): TargetUiInfo? =
+    TARGET_INFO_BY_TARGET[target]
+
+fun targetContentDescription(context: Context, target: BlockTarget): String = when (target) {
+    BlockTarget.InstagramReels -> context.getString(R.string.cd_instagram_logo)
+    BlockTarget.YoutubeShorts -> context.getString(R.string.cd_youtube_logo)
+    BlockTarget.YoutubeVideos -> context.getString(R.string.cd_youtube_videos_logo)
+    BlockTarget.TikTok -> context.getString(R.string.cd_tiktok_logo)
+    is BlockTarget.GenericApp -> context.getString(
+        R.string.cd_generic_app_icon,
+        target.getDisplayName(context)
+    )
+}
+
+fun targetShortFilterLabel(context: Context, target: BlockTarget): String = when (target) {
+    BlockTarget.InstagramReels -> context.getString(R.string.stats_new_filter_insta)
+    BlockTarget.YoutubeShorts -> context.getString(R.string.stats_new_filter_yt_shorts)
+    BlockTarget.YoutubeVideos -> context.getString(R.string.stats_new_filter_yt_videos)
+    BlockTarget.TikTok -> context.getString(R.string.stats_new_filter_tiktok)
+    is BlockTarget.GenericApp -> target.getDisplayName(context)
+}
 
 @Composable
 fun SectionHeader(
@@ -107,7 +130,7 @@ fun SectionHeader(
 ) {
     Text(
         text = title,
-        color = PureBlack,
+        color = MaterialTheme.colorScheme.onBackground,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
@@ -119,20 +142,23 @@ fun SectionHeader(
 }
 
 @Composable
-fun monochromeSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedThumbColor = PureWhite,
-    checkedTrackColor = PureBlack,
-    checkedBorderColor = PureBlack,
-    uncheckedThumbColor = PureBlack,
-    uncheckedTrackColor = Color.Transparent,
-    uncheckedBorderColor = PureBlack,
-    disabledCheckedThumbColor = PureWhite,
-    disabledCheckedTrackColor = PureBlack.copy(alpha = 0.55f),
-    disabledCheckedBorderColor = PureBlack.copy(alpha = 0.55f),
-    disabledUncheckedThumbColor = PureBlack.copy(alpha = 0.4f),
-    disabledUncheckedTrackColor = Color.Transparent,
-    disabledUncheckedBorderColor = PureBlack.copy(alpha = 0.4f)
-)
+fun monochromeSwitchColors(): SwitchColors {
+    val colors = MaterialTheme.colorScheme
+    return SwitchDefaults.colors(
+        checkedThumbColor = colors.onPrimary,
+        checkedTrackColor = colors.primary,
+        checkedBorderColor = colors.primary,
+        uncheckedThumbColor = colors.onSurface,
+        uncheckedTrackColor = Color.Transparent,
+        uncheckedBorderColor = colors.outline,
+        disabledCheckedThumbColor = colors.onPrimary,
+        disabledCheckedTrackColor = colors.primary.copy(alpha = 0.55f),
+        disabledCheckedBorderColor = colors.primary.copy(alpha = 0.55f),
+        disabledUncheckedThumbColor = colors.onSurface.copy(alpha = 0.4f),
+        disabledUncheckedTrackColor = Color.Transparent,
+        disabledUncheckedBorderColor = colors.outline.copy(alpha = 0.4f)
+    )
+}
 
 @Composable
 fun MonochromeDivider(modifier: Modifier = Modifier) {
@@ -140,7 +166,7 @@ fun MonochromeDivider(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(PureBlack.copy(alpha = 0.15f))
+            .background(MaterialTheme.colorScheme.outlineVariant)
     )
 }
 
@@ -148,7 +174,7 @@ fun MonochromeDivider(modifier: Modifier = Modifier) {
 fun ChevronIcon(
     expanded: Boolean,
     modifier: Modifier = Modifier,
-    tint: Color = PureBlack
+    tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -181,7 +207,7 @@ fun ChevronIcon(
 @Composable
 fun LockIcon(
     modifier: Modifier = Modifier,
-    tint: Color = PureBlack,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
     contentDescription: String? = null
 ) {
     val shacklePath = remember { Path() }

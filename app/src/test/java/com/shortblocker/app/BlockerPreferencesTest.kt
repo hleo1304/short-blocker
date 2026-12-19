@@ -4,8 +4,10 @@ import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerPreferences
 import com.shortblocker.app.data.StatsStore
 import com.shortblocker.app.data.StatsStoreEditor
+import com.shortblocker.app.ui.InstalledAppCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +53,10 @@ class BlockerPreferencesTest {
             }
             editor.block()
         }
+
+        fun seedInt(key: String, value: Int) {
+            data[key] = value
+        }
     }
 
     @Test
@@ -71,38 +77,135 @@ class BlockerPreferencesTest {
     }
 
     @Test
-    fun manualBlockToggles_defaultToTrueAndUpdatePerTarget() {
+    fun builtInAndDynamicManualToggles_respectDefaultsAndUpdatePerTarget() {
         val store = InMemoryPrefsStore()
         val prefs = BlockerPreferences(store)
 
         val defaults = prefs.getAllManualStates()
-        assertEquals(BlockTarget.entries.size, defaults.size)
-        for (target in BlockTarget.entries) {
-            assertTrue(defaults.getValue(target))
-            assertTrue(prefs.isTargetBlocked(target))
-        }
+        assertEquals(BlockTarget.builtInSpecialTargets.size, defaults.size)
+        assertTrue(defaults.getValue(BlockTarget.INSTAGRAM_REELS))
+        assertTrue(defaults.getValue(BlockTarget.YOUTUBE_SHORTS))
+        assertFalse(defaults.getValue(BlockTarget.YOUTUBE_VIDEOS))
+        assertTrue(defaults.getValue(BlockTarget.TIKTOK))
 
-        prefs.setInstagramReelsBlocked(false)
-        prefs.setYoutubeShortsBlocked(false)
-        prefs.setTikTokBlocked(false)
-        prefs.setBrawlStarsBlocked(false)
-        prefs.setClashOfClansBlocked(false)
-        prefs.setClashRoyaleBlocked(false)
+        // Add dynamic generic applications
+        val whatsappPkg = "com.whatsapp"
+        val discordPkg = "com.discord"
+        assertTrue(prefs.addSelectedApp(whatsappPkg, "WhatsApp"))
+        assertTrue(prefs.addSelectedApp(discordPkg, "Discord"))
+        assertFalse(prefs.addSelectedApp(whatsappPkg)) // duplicate ignored
 
-        for (target in BlockTarget.entries) {
-            assertFalse(prefs.isTargetBlocked(target))
-        }
+        val whatsappTarget = BlockTarget.forAppPackage(whatsappPkg)!!
+        val discordTarget = BlockTarget.forAppPackage(discordPkg)!!
 
-        prefs.setTargetBlocked(BlockTarget.TIKTOK, true)
-        prefs.setTargetBlocked(BlockTarget.CLASH_ROYALE, true)
+        assertEquals(listOf(whatsappPkg, discordPkg), prefs.getSelectedAppPackages())
+        assertEquals("WhatsApp", prefs.getCachedAppLabel(whatsappPkg))
+        assertTrue(prefs.isTargetBlocked(whatsappTarget))
+        assertTrue(prefs.isTargetBlocked(discordTarget))
+
+        prefs.setYoutubeVideosBlocked(true)
+        prefs.setTargetBlocked(whatsappTarget, false)
 
         val updated = prefs.getAllManualStates()
-        assertFalse(updated.getValue(BlockTarget.INSTAGRAM_REELS))
-        assertFalse(updated.getValue(BlockTarget.YOUTUBE_SHORTS))
-        assertTrue(updated.getValue(BlockTarget.TIKTOK))
-        assertFalse(updated.getValue(BlockTarget.BRAWL_STARS))
-        assertFalse(updated.getValue(BlockTarget.CLASH_OF_CLANS))
-        assertTrue(updated.getValue(BlockTarget.CLASH_ROYALE))
+        assertEquals(6, updated.size)
+        assertTrue(updated.getValue(BlockTarget.YOUTUBE_VIDEOS))
+        assertFalse(updated.getValue(whatsappTarget))
+        assertTrue(updated.getValue(discordTarget))
+    }
+
+    @Test
+    fun legacyGamesMigration_preservesStatesSeedsUsedOrInstalledAndAllowsRemovalAndReAddition() {
+        val store = InMemoryPrefsStore()
+        // Brawl Stars was explicitly set to false in legacy v1.1.0 prefs
+        store.seedInt(BlockerPreferences.KEY_BLOCK_BRAWL_STARS, 0)
+
+        // Clash Royale had no toggle key in prefs, but was installed; Clash of Clans had stats/quota usage
+        val prefs = BlockerPreferences(
+            store = store,
+            ownPackageName = "com.shortblocker.app",
+            installedLegacyPackages = setOf(BlockTarget.PACKAGE_CLASH_ROYALE),
+            externalUsedLegacyPackages = setOf(BlockTarget.PACKAGE_CLASH_OF_CLANS)
+        )
+
+        // Legacy toggle key removed and migrated to canonical app:<packageName> key
+        assertFalse(store.allKeys().contains(BlockerPreferences.KEY_BLOCK_BRAWL_STARS))
+        assertEquals(
+            listOf(
+                BlockTarget.PACKAGE_BRAWL_STARS,
+                BlockTarget.PACKAGE_CLASH_OF_CLANS,
+                BlockTarget.PACKAGE_CLASH_ROYALE
+            ),
+            prefs.getSelectedAppPackages()
+        )
+        assertFalse(prefs.isTargetBlocked(BlockTarget.BRAWL_STARS))
+        assertTrue(prefs.isTargetBlocked(BlockTarget.CLASH_OF_CLANS))
+        assertTrue(prefs.isTargetBlocked(BlockTarget.CLASH_ROYALE))
+
+        // Removing a migrated game removes it permanently across re-instantiation
+        assertTrue(prefs.removeSelectedApp(BlockTarget.PACKAGE_CLASH_ROYALE))
+        val reloaded = BlockerPreferences(
+            store = store,
+            ownPackageName = "com.shortblocker.app",
+            installedLegacyPackages = setOf(BlockTarget.PACKAGE_CLASH_ROYALE),
+            externalUsedLegacyPackages = setOf(BlockTarget.PACKAGE_CLASH_OF_CLANS)
+        )
+        assertFalse(reloaded.isAppSelected(BlockTarget.PACKAGE_CLASH_ROYALE))
+        assertTrue(reloaded.isAppSelected(BlockTarget.PACKAGE_BRAWL_STARS))
+
+        // Re-adding works like any generic application
+        assertTrue(reloaded.addSelectedApp(BlockTarget.PACKAGE_CLASH_ROYALE, "Clash Royale"))
+        assertTrue(reloaded.isAppSelected(BlockTarget.PACKAGE_CLASH_ROYALE))
+    }
+
+    @Test
+    fun freshInstallWithNoLegacyGames_startsWithEmptySelectedApps() {
+        val store = InMemoryPrefsStore()
+        val prefs = BlockerPreferences(store = store, ownPackageName = "com.shortblocker.app")
+        assertTrue(prefs.getSelectedAppPackages().isEmpty())
+        assertEquals(BlockTarget.builtInSpecialTargets, prefs.getActiveTargets())
+    }
+
+    @Test
+    fun blockTargetAndCatalogExclusions_rejectSpecialAndCriticalSystemPackages() {
+        val ownPkg = "com.shortblocker.app"
+        val dynamicHomeAndDialer = setOf("com.google.android.apps.nexuslauncher", "com.oem.customdialer")
+
+        // Special packages cannot become GenericApp targets
+        assertNull(BlockTarget.forAppPackage(BlockTarget.PACKAGE_INSTAGRAM))
+        assertNull(BlockTarget.forAppPackage(BlockTarget.PACKAGE_YOUTUBE))
+        for (tiktokPkg in BlockTarget.TIKTOK_PACKAGES) {
+            assertNull(BlockTarget.forAppPackage(tiktokPkg))
+        }
+        assertNull(BlockTarget.fromKey("app:${BlockTarget.PACKAGE_YOUTUBE}"))
+
+        // Critical system packages cannot become GenericApp targets or appear in picker
+        assertNull(BlockTarget.forAppPackage("com.android.settings"))
+        assertNull(BlockTarget.forAppPackage("com.android.systemui"))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage(ownPkg, ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage("com.android.settings", ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage("com.android.systemui", ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage("com.google.android.packageinstaller", ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage("com.google.android.apps.nexuslauncher", ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage("com.oem.customdialer", ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage(BlockTarget.PACKAGE_INSTAGRAM, ownPkg, dynamicHomeAndDialer))
+        assertTrue(InstalledAppCatalog.shouldExcludePackage(BlockTarget.PACKAGE_YOUTUBE, ownPkg, dynamicHomeAndDialer))
+
+        // Valid third-party apps and historical games are accepted
+        assertFalse(InstalledAppCatalog.shouldExcludePackage("com.whatsapp", ownPkg, dynamicHomeAndDialer))
+        assertFalse(InstalledAppCatalog.shouldExcludePackage(BlockTarget.PACKAGE_BRAWL_STARS, ownPkg, dynamicHomeAndDialer))
+        assertEquals(BlockTarget.BRAWL_STARS, BlockTarget.fromKey("brawl_stars"))
+        assertEquals(BlockTarget.BRAWL_STARS, BlockTarget.fromKey("app:com.supercell.brawlstars"))
+        assertEquals(BlockTarget.YOUTUBE_VIDEOS, BlockTarget.fromKey("youtube_videos"))
+        assertFalse(BlockTarget.YOUTUBE_VIDEOS.supportsScrolls)
+        assertNotNull(BlockTarget.fromKey("app:com.whatsapp"))
+        assertFalse(BlockTarget.fromKey("app:com.whatsapp")!!.supportsScrolls)
+
+        // BlockerPreferences also refuses excluded packages
+        val prefs = BlockerPreferences(InMemoryPrefsStore(), ownPackageName = ownPkg)
+        assertFalse(prefs.addSelectedApp(ownPkg))
+        assertFalse(prefs.addSelectedApp("com.android.settings"))
+        assertFalse(prefs.addSelectedApp(BlockTarget.PACKAGE_YOUTUBE))
+        assertTrue(prefs.getSelectedAppPackages().isEmpty())
     }
 
     @Test

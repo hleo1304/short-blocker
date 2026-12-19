@@ -410,6 +410,33 @@ object FocusScheduleEngine {
         )
     }
 
+    /** Limit (minutes) applicable at [nowDateTime] according to its day of week. */
+    fun resolveDailyLimitMinutes(
+        schedule: DailyLimitSchedule?,
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): Int = schedule?.minutesFor(nowDateTime.dayOfWeek) ?: 0
+
+    /** Same as the minutes-based overload, resolving the limit of the current [DayOfWeek]. */
+    fun computeTargetCardState(
+        target: BlockTarget,
+        isManualEnabled: Boolean,
+        focusEndEpochMs: Long,
+        routines: List<Routine>,
+        limitSchedule: DailyLimitSchedule,
+        consumedSecondsToday: Int,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowDateTime: LocalDateTime = LocalDateTime.now()
+    ): TargetCardDisplayState = computeTargetCardState(
+        target = target,
+        isManualEnabled = isManualEnabled,
+        focusEndEpochMs = focusEndEpochMs,
+        routines = routines,
+        dailyLimitMinutes = resolveDailyLimitMinutes(limitSchedule, nowDateTime),
+        consumedSecondsToday = consumedSecondsToday,
+        nowEpochMs = nowEpochMs,
+        nowDateTime = nowDateTime
+    )
+
     fun computeNextRefreshDelayMs(
         routines: List<Routine>,
         focusEndEpochMs: Long,
@@ -734,13 +761,18 @@ class FocusSchedulePreferences internal constructor(
 ) {
 
     constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     )
 
     private constructor(prefs: SharedPreferences) : this(
         store = SharedPreferencesStatsStore(prefs),
         rawPrefs = prefs
     )
+
+    init {
+        migrateV1IfNeeded()
+        migrateLegacyGameKeysInV2IfNeeded()
+    }
 
     @Synchronized
     fun getFocusEndEpochMs(): Long = store.getLong(KEY_FOCUS_END_EPOCH_MS, 0L)
@@ -840,9 +872,18 @@ class FocusSchedulePreferences internal constructor(
         if (store.getInt(KEY_ROUTINES_MIGRATED_V2, 0) == 1) return
 
         val grouped = LinkedHashMap<TimeSlot, MutableSet<BlockTarget>>()
-        val legacyKeys = ArrayList<String>(BlockTarget.entries.size)
-        for (target in BlockTarget.entries) {
-            val key = legacyRoutinesKey(target)
+        val legacyCandidates: List<Pair<String, BlockTarget>> = listOf(
+            BlockTarget.KEY_INSTAGRAM_REELS to BlockTarget.INSTAGRAM_REELS,
+            BlockTarget.KEY_YOUTUBE_SHORTS to BlockTarget.YOUTUBE_SHORTS,
+            BlockTarget.KEY_YOUTUBE_VIDEOS to BlockTarget.YOUTUBE_VIDEOS,
+            BlockTarget.KEY_TIKTOK to BlockTarget.TIKTOK,
+            BlockTarget.LEGACY_KEY_BRAWL_STARS to BlockTarget.BRAWL_STARS,
+            BlockTarget.LEGACY_KEY_CLASH_OF_CLANS to BlockTarget.CLASH_OF_CLANS,
+            BlockTarget.LEGACY_KEY_CLASH_ROYALE to BlockTarget.CLASH_ROYALE
+        )
+        val legacyKeys = ArrayList<String>(legacyCandidates.size)
+        for ((rawKey, target) in legacyCandidates) {
+            val key = "$PREFIX_ROUTINES$rawKey"
             legacyKeys.add(key)
             val raw = store.getString(key, "") ?: ""
             if (raw.isBlank()) continue
@@ -890,6 +931,23 @@ class FocusSchedulePreferences internal constructor(
         }
     }
 
+    private fun migrateLegacyGameKeysInV2IfNeeded() {
+        if (store.getInt(KEY_ROUTINES_LEGACY_GAMES_MIGRATED_V1, 0) == 1) return
+        val raw = store.getString(KEY_ROUTINES_V2, "") ?: ""
+        if (raw.isBlank()) {
+            store.edit { putInt(KEY_ROUTINES_LEGACY_GAMES_MIGRATED_V1, 1) }
+            return
+        }
+        val parsed = parseRoutines(raw)
+        val canonical = serializeRoutines(parsed)
+        store.edit {
+            if (canonical != raw) {
+                putString(KEY_ROUTINES_V2, canonical)
+            }
+            putInt(KEY_ROUTINES_LEGACY_GAMES_MIGRATED_V1, 1)
+        }
+    }
+
     private fun saveRoutines(routines: List<Routine>) {
         store.edit {
             putString(KEY_ROUTINES_V2, serializeRoutines(routines))
@@ -901,8 +959,8 @@ class FocusSchedulePreferences internal constructor(
             val days = DayOfWeek.entries
                 .filter { it in routine.daysOfWeek }
                 .joinToString(",") { it.value.toString() }
-            val targets = BlockTarget.entries
-                .filter { it in routine.targets }
+            val targets = routine.targets
+                .sorted()
                 .joinToString(",") { it.key }
             val enabledFlag = if (routine.enabled) "1" else "0"
             listOf(
@@ -967,6 +1025,7 @@ class FocusSchedulePreferences internal constructor(
         const val PREFS_NAME = "short_blocker_focus_prefs"
         const val KEY_ROUTINES_V2 = "routines_v2"
         private const val KEY_ROUTINES_MIGRATED_V2 = "routines_migrated_v2"
+        private const val KEY_ROUTINES_LEGACY_GAMES_MIGRATED_V1 = "routines_legacy_games_migrated_v1"
         private const val KEY_FOCUS_END_EPOCH_MS = "focus_end_epoch_ms"
         private const val PREFIX_ROUTINES = "routines_"
 
@@ -975,8 +1034,6 @@ class FocusSchedulePreferences internal constructor(
                 .thenBy { it.endMinuteOfDay }
                 .thenBy { it.name }
                 .thenBy { it.id }
-
-        private fun legacyRoutinesKey(target: BlockTarget): String = "$PREFIX_ROUTINES${target.key}"
 
         private fun encodeField(raw: String): String {
             val sb = StringBuilder(raw.length)

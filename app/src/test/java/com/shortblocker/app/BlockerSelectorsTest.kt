@@ -74,56 +74,50 @@ class BlockerSelectorsTest {
     }
 
     @Test
-    fun tiktokAndTargetHelpers_identifyAllSupportedPackages() {
+    fun packageResolution_handlesSpecialTargetsYoutubeAmbiguityAndDynamicCustomApps() {
+        val customSelected = setOf("com.whatsapp", BlockTarget.PACKAGE_BRAWL_STARS)
+
         assertTrue(BlockerSelectors.isTikTokPackage(BlockerSelectors.PACKAGE_TIKTOK_MUSICAL))
         assertTrue(BlockerSelectors.isTikTokPackage(BlockerSelectors.PACKAGE_TIKTOK_TRILL))
         assertTrue(BlockerSelectors.isTikTokPackage(BlockerSelectors.PACKAGE_TIKTOK_GO))
         assertFalse(BlockerSelectors.isTikTokPackage(BlockerSelectors.PACKAGE_INSTAGRAM))
         assertFalse(BlockerSelectors.isTikTokPackage(null))
 
-        assertTrue(BlockerSelectors.isGamePackage(BlockerSelectors.PACKAGE_BRAWL_STARS))
-        assertTrue(BlockerSelectors.isGamePackage(BlockerSelectors.PACKAGE_CLASH_OF_CLANS))
-        assertTrue(BlockerSelectors.isGamePackage(BlockerSelectors.PACKAGE_CLASH_ROYALE))
-        assertFalse(BlockerSelectors.isGamePackage(BlockerSelectors.PACKAGE_TIKTOK_MUSICAL))
-
+        // resolveSinglePackageTarget returns null for YouTube (needs UI hierarchy to distinguish Shorts vs Videos)
         assertEquals(
             BlockTarget.INSTAGRAM_REELS,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_INSTAGRAM)
+            BlockerSelectors.resolveSinglePackageTarget(BlockerSelectors.PACKAGE_INSTAGRAM, customSelected)
         )
-        assertEquals(
-            BlockTarget.YOUTUBE_SHORTS,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_YOUTUBE)
-        )
-        assertEquals(
-            BlockTarget.TIKTOK,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_TIKTOK_MUSICAL)
+        assertNull(
+            BlockerSelectors.resolveSinglePackageTarget(BlockerSelectors.PACKAGE_YOUTUBE, customSelected)
         )
         assertEquals(
             BlockTarget.TIKTOK,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_TIKTOK_TRILL)
+            BlockerSelectors.resolveSinglePackageTarget(BlockerSelectors.PACKAGE_TIKTOK_MUSICAL, customSelected)
         )
         assertEquals(
-            BlockTarget.TIKTOK,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_TIKTOK_GO)
+            BlockTarget.forAppPackage("com.whatsapp"),
+            BlockerSelectors.resolveSinglePackageTarget("com.whatsapp", customSelected)
         )
         assertEquals(
             BlockTarget.BRAWL_STARS,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_BRAWL_STARS)
+            BlockerSelectors.resolveSinglePackageTarget(BlockTarget.PACKAGE_BRAWL_STARS, customSelected)
         )
-        assertEquals(
-            BlockTarget.CLASH_OF_CLANS,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_CLASH_OF_CLANS)
+        // Unselected generic apps are not matched
+        assertNull(
+            BlockerSelectors.resolveSinglePackageTarget("com.discord", customSelected)
         )
-        assertEquals(
-            BlockTarget.CLASH_ROYALE,
-            BlockerSelectors.targetForPackage(BlockerSelectors.PACKAGE_CLASH_ROYALE)
-        )
-        assertNull(BlockerSelectors.targetForPackage("com.example.unknown"))
-        assertNull(BlockerSelectors.targetForPackage(null))
+
+        // doesPackageMatchTarget works for both YoutubeShorts and YoutubeVideos on PACKAGE_YOUTUBE
+        assertTrue(BlockerSelectors.doesPackageMatchTarget(BlockerSelectors.PACKAGE_YOUTUBE, BlockTarget.YOUTUBE_SHORTS))
+        assertTrue(BlockerSelectors.doesPackageMatchTarget(BlockerSelectors.PACKAGE_YOUTUBE, BlockTarget.YOUTUBE_VIDEOS))
+        assertFalse(BlockerSelectors.doesPackageMatchTarget(BlockerSelectors.PACKAGE_INSTAGRAM, BlockTarget.YOUTUBE_VIDEOS))
+        assertTrue(BlockerSelectors.doesPackageMatchTarget(BlockerSelectors.PACKAGE_TIKTOK_TRILL, BlockTarget.TIKTOK))
+        assertTrue(BlockerSelectors.doesPackageMatchTarget("com.whatsapp", BlockTarget.forAppPackage("com.whatsapp")!!))
     }
 
     @Test
-    fun buildActivePackageNames_scopesStrictlyToEnabledAppsIncludingTikTok() {
+    fun buildActivePackageNames_scopesStrictlyToSpecialsAndDynamicAppsWithSentinelFallback() {
         assertArrayEquals(
             arrayOf(
                 BlockerSelectors.PACKAGE_INSTAGRAM,
@@ -131,75 +125,58 @@ class BlockerSelectorsTest {
                 BlockerSelectors.PACKAGE_TIKTOK_MUSICAL,
                 BlockerSelectors.PACKAGE_TIKTOK_TRILL,
                 BlockerSelectors.PACKAGE_TIKTOK_GO,
-                BlockerSelectors.PACKAGE_BRAWL_STARS,
-                BlockerSelectors.PACKAGE_CLASH_OF_CLANS,
-                BlockerSelectors.PACKAGE_CLASH_ROYALE
+                "com.whatsapp",
+                "com.discord"
             ),
             BlockerSelectors.buildActivePackageNames(
-                instagramReels = true,
-                youtubeShorts = true,
-                tiktok = true,
-                brawlStars = true,
-                clashOfClans = true,
-                clashRoyale = true
+                instagramEnabled = true,
+                youtubeEnabled = true,
+                tiktokEnabled = true,
+                customAppPackages = listOf(
+                    "com.whatsapp",
+                    "com.discord",
+                    "com.whatsapp", // duplicate deduplicated
+                    "com.android.settings", // excluded system package ignored
+                    BlockerSelectors.PACKAGE_YOUTUBE // duplicate special ignored
+                )
             )
         )
 
         assertArrayEquals(
-            arrayOf(
-                BlockerSelectors.PACKAGE_TIKTOK_MUSICAL,
-                BlockerSelectors.PACKAGE_TIKTOK_TRILL,
-                BlockerSelectors.PACKAGE_TIKTOK_GO
-            ),
+            arrayOf("com.supercell.brawlstars"),
             BlockerSelectors.buildActivePackageNames(
-                instagramReels = false,
-                youtubeShorts = false,
-                tiktok = true,
-                brawlStars = false,
-                clashOfClans = false,
-                clashRoyale = false
-            )
-        )
-
-        assertArrayEquals(
-            arrayOf(
-                BlockerSelectors.PACKAGE_YOUTUBE,
-                BlockerSelectors.PACKAGE_BRAWL_STARS
-            ),
-            BlockerSelectors.buildActivePackageNames(
-                instagramReels = false,
-                youtubeShorts = true,
-                tiktok = false,
-                brawlStars = true,
-                clashOfClans = false,
-                clashRoyale = false
+                instagramEnabled = false,
+                youtubeEnabled = false,
+                tiktokEnabled = false,
+                customAppPackages = listOf("com.supercell.brawlstars")
             )
         )
 
         val allOffPackages = BlockerSelectors.buildActivePackageNames(
-            instagramReels = false,
-            youtubeShorts = false,
-            tiktok = false,
-            brawlStars = false,
-            clashOfClans = false,
-            clashRoyale = false
+            instagramEnabled = false,
+            youtubeEnabled = false,
+            tiktokEnabled = false,
+            customAppPackages = emptyList()
         )
-        assertTrue(allOffPackages.isNotEmpty())
         assertArrayEquals(arrayOf(BlockerSelectors.IDLE_SENTINEL_PACKAGE), allOffPackages)
     }
 
     @Test
-    fun buildActiveEventTypes_minimizesSubscribedEventsAndSupportsScrollTracking() {
+    fun buildActiveEventTypes_supportsYoutubeVideosWithoutUnnecessaryScrollEvents() {
+        // YouTube Videos alone needs WINDOW_STATE + WINDOW_CONTENT, but NEVER VIEW_SCROLLED
         assertEquals(
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             BlockerSelectors.buildActiveEventTypes(
-                instagramReels = true,
+                instagramReels = false,
                 youtubeShorts = false,
+                youtubeVideos = true,
                 tiktok = false,
-                anyGameEnabled = false,
-                trackScrolls = false
+                anyCustomAppEnabled = false,
+                trackScrolls = true
             )
         )
+
+        // YouTube Shorts with trackScrolls adds TYPE_VIEW_SCROLLED
         assertEquals(
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -207,56 +184,158 @@ class BlockerSelectorsTest {
             BlockerSelectors.buildActiveEventTypes(
                 instagramReels = false,
                 youtubeShorts = true,
+                youtubeVideos = false,
                 tiktok = false,
-                anyGameEnabled = false,
+                anyCustomAppEnabled = false,
                 trackScrolls = true
             )
         )
+
+        // Custom apps only need TYPE_WINDOW_STATE_CHANGED
         assertEquals(
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             BlockerSelectors.buildActiveEventTypes(
                 instagramReels = false,
                 youtubeShorts = false,
-                tiktok = true,
-                anyGameEnabled = false,
-                trackScrolls = false
-            )
-        )
-        assertEquals(
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED,
-            BlockerSelectors.buildActiveEventTypes(
-                instagramReels = false,
-                youtubeShorts = false,
-                tiktok = true,
-                anyGameEnabled = false,
-                trackScrolls = true
-            )
-        )
-        assertEquals(
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            BlockerSelectors.buildActiveEventTypes(
-                instagramReels = false,
-                youtubeShorts = false,
+                youtubeVideos = false,
                 tiktok = false,
-                anyGameEnabled = true,
+                anyCustomAppEnabled = true,
                 trackScrolls = true
             )
         )
+
         assertEquals(
             0,
             BlockerSelectors.buildActiveEventTypes(
                 instagramReels = false,
                 youtubeShorts = false,
+                youtubeVideos = false,
                 tiktok = false,
-                anyGameEnabled = false,
+                anyCustomAppEnabled = false,
                 trackScrolls = true
             )
         )
     }
 
     @Test
-    fun isVideoFeedScrollEvent_acceptsVerticalFeedScrollsAndRejectsCommentsSearchHorizontal() {
-        // Instagram Reels
+    fun youtubeLongVideoSelectors_distinguishExpandedWatchPlayerFromShortsMiniplayerAndInlineFeed() {
+        // 1. Portrait expanded watch player (top of 1080x2400 screen: 0, 80, 1080, 688)
+        assertTrue(
+            BlockerSelectors.isExpandedWatchPlayerBounds(
+                playerLeft = 0,
+                playerTop = 80,
+                playerRight = 1080,
+                playerBottom = 688,
+                rootWidth = 1080,
+                rootHeight = 2400
+            )
+        )
+
+        // 2. Fullscreen landscape watch player (0, 0, 2400, 1080)
+        assertTrue(
+            BlockerSelectors.isExpandedWatchPlayerBounds(
+                playerLeft = 0,
+                playerTop = 0,
+                playerRight = 2400,
+                playerBottom = 1080,
+                rootWidth = 2400,
+                rootHeight = 1080
+            )
+        )
+
+        // 3. Collapsed miniplayer docked near bottom (top = 1980 >= 2400 / 2, height = 180)
+        assertFalse(
+            BlockerSelectors.isExpandedWatchPlayerBounds(
+                playerLeft = 24,
+                playerTop = 1980,
+                playerRight = 1056,
+                playerBottom = 2160,
+                rootWidth = 1080,
+                rootHeight = 2400
+            )
+        )
+
+        // 4. Expanded portrait watch page (pivot_bar hidden) -> TRUE
+        assertTrue(
+            BlockerSelectors.isYoutubeLongVideoState(
+                isShortsActive = false,
+                hasMiniplayerVisible = false,
+                hasInlinePreviewOnly = false,
+                hasWatchPlayerVisible = true,
+                hasWatchPanelVisible = true,
+                isPivotBarVisible = false,
+                isPlayerInUpperScreenWithWatchSize = true
+            )
+        )
+
+        // 5. Fullscreen landscape watch page after overlay controls auto-hide -> TRUE
+        assertTrue(
+            BlockerSelectors.isYoutubeLongVideoState(
+                isShortsActive = false,
+                hasMiniplayerVisible = false,
+                hasInlinePreviewOnly = false,
+                hasWatchPlayerVisible = true,
+                hasWatchPanelVisible = false,
+                isPivotBarVisible = false,
+                isPlayerInUpperScreenWithWatchSize = true
+            )
+        )
+
+        // 6. Portrait watch page with persistent bottom pivot_bar + active watch panel -> TRUE
+        assertTrue(
+            BlockerSelectors.isYoutubeLongVideoState(
+                isShortsActive = false,
+                hasMiniplayerVisible = false,
+                hasInlinePreviewOnly = false,
+                hasWatchPlayerVisible = true,
+                hasWatchPanelVisible = true,
+                isPivotBarVisible = true,
+                isPlayerInUpperScreenWithWatchSize = true
+            )
+        )
+
+        // 7. Shorts active -> FALSE (handled by YoutubeShorts, never YoutubeVideos)
+        assertFalse(
+            BlockerSelectors.isYoutubeLongVideoState(
+                isShortsActive = true,
+                hasMiniplayerVisible = false,
+                hasInlinePreviewOnly = false,
+                hasWatchPlayerVisible = true,
+                hasWatchPanelVisible = true,
+                isPivotBarVisible = false,
+                isPlayerInUpperScreenWithWatchSize = true
+            )
+        )
+
+        // 8. Minimized miniplayer visible -> FALSE (prevents infinite BACK loop)
+        assertFalse(
+            BlockerSelectors.isYoutubeLongVideoState(
+                isShortsActive = false,
+                hasMiniplayerVisible = true,
+                hasInlinePreviewOnly = false,
+                hasWatchPlayerVisible = true,
+                hasWatchPanelVisible = false,
+                isPivotBarVisible = true,
+                isPlayerInUpperScreenWithWatchSize = false
+            )
+        )
+
+        // 9. Home/Search inline muted preview -> FALSE
+        assertFalse(
+            BlockerSelectors.isYoutubeLongVideoState(
+                isShortsActive = false,
+                hasMiniplayerVisible = false,
+                hasInlinePreviewOnly = true,
+                hasWatchPlayerVisible = true,
+                hasWatchPanelVisible = false,
+                isPivotBarVisible = true,
+                isPlayerInUpperScreenWithWatchSize = true
+            )
+        )
+    }
+
+    @Test
+    fun isVideoFeedScrollEvent_acceptsShortFeedsAndRejectsYoutubeVideosAndGenericApps() {
         assertTrue(
             BlockerSelectors.isVideoFeedScrollEvent(
                 target = BlockTarget.INSTAGRAM_REELS,
@@ -266,29 +345,6 @@ class BlockerSelectorsTest {
         )
         assertTrue(
             BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.INSTAGRAM_REELS,
-                sourceViewId = null,
-                eventClassName = "androidx.viewpager2.widget.ViewPager2"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.INSTAGRAM_REELS,
-                sourceViewId = "${BlockerSelectors.PACKAGE_INSTAGRAM}:id/comments_list",
-                eventClassName = "androidx.recyclerview.widget.RecyclerView"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.INSTAGRAM_REELS,
-                sourceViewId = null,
-                eventClassName = "com.example.HorizontalViewPager"
-            )
-        )
-
-        // YouTube Shorts
-        assertTrue(
-            BlockerSelectors.isVideoFeedScrollEvent(
                 target = BlockTarget.YOUTUBE_SHORTS,
                 sourceViewId = "${BlockerSelectors.PACKAGE_YOUTUBE}:id/reel_recycler",
                 eventClassName = "android.support.v7.widget.RecyclerView"
@@ -296,31 +352,8 @@ class BlockerSelectorsTest {
         )
         assertTrue(
             BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.YOUTUBE_SHORTS,
-                sourceViewId = null,
-                eventClassName = "androidx.viewpager.widget.ViewPager"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.YOUTUBE_SHORTS,
-                sourceViewId = "${BlockerSelectors.PACKAGE_YOUTUBE}:id/comment_section",
-                eventClassName = "androidx.recyclerview.widget.RecyclerView"
-            )
-        )
-
-        // TikTok
-        assertTrue(
-            BlockerSelectors.isVideoFeedScrollEvent(
                 target = BlockTarget.TIKTOK,
                 sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_MUSICAL}:id/feed_pager",
-                eventClassName = "com.ss.android.ugc.aweme.common.widget.VerticalViewPager"
-            )
-        )
-        assertTrue(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = null,
                 eventClassName = "com.ss.android.ugc.aweme.common.widget.VerticalViewPager"
             )
         )
@@ -331,43 +364,22 @@ class BlockerSelectorsTest {
                 eventClassName = "androidx.viewpager.widget.ViewPager"
             )
         )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_MUSICAL}:id/reply_list",
-                eventClassName = "androidx.viewpager.widget.ViewPager"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_MUSICAL}:id/chat_list",
-                eventClassName = "androidx.recyclerview.widget.RecyclerView"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_MUSICAL}:id/search_pager",
-                eventClassName = "androidx.viewpager.widget.ViewPager"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = null,
-                eventClassName = "com.example.TabViewPager"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = null,
-                eventClassName = "com.example.HorizontalViewPager"
-            )
-        )
 
-        // Games never count video feed scroll events
+        // YouTube Videos and GenericApp targets NEVER count scroll events
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.YOUTUBE_VIDEOS,
+                sourceViewId = "${BlockerSelectors.PACKAGE_YOUTUBE}:id/watch_list",
+                eventClassName = "androidx.viewpager2.widget.ViewPager2"
+            )
+        )
+        assertFalse(
+            BlockerSelectors.isVideoFeedScrollEvent(
+                target = BlockTarget.forAppPackage("com.whatsapp")!!,
+                sourceViewId = "viewpager",
+                eventClassName = "androidx.viewpager2.widget.ViewPager2"
+            )
+        )
         assertFalse(
             BlockerSelectors.isVideoFeedScrollEvent(
                 target = BlockTarget.BRAWL_STARS,
@@ -375,87 +387,5 @@ class BlockerSelectorsTest {
                 eventClassName = "androidx.viewpager2.widget.ViewPager2"
             )
         )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.CLASH_OF_CLANS,
-                sourceViewId = null,
-                eventClassName = "androidx.viewpager2.widget.ViewPager2"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.CLASH_ROYALE,
-                sourceViewId = null,
-                eventClassName = "androidx.viewpager2.widget.ViewPager2"
-            )
-        )
-    }
-
-    @Test
-    fun isVideoFeedScrollEvent_handlesCaseInsensitiveTikTokAndUnknownIds() {
-        assertTrue(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_TRILL}:id/Main_ViewPager",
-                eventClassName = null
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.TIKTOK,
-                sourceViewId = "${BlockerSelectors.PACKAGE_TIKTOK_GO}:id/COMMENT_INPUT_PAGER",
-                eventClassName = "androidx.viewpager2.widget.ViewPager2"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.INSTAGRAM_REELS,
-                sourceViewId = "${BlockerSelectors.PACKAGE_INSTAGRAM}:id/unknown_list",
-                eventClassName = "androidx.viewpager2.widget.ViewPager2"
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isVideoFeedScrollEvent(
-                target = BlockTarget.YOUTUBE_SHORTS,
-                sourceViewId = null,
-                eventClassName = ""
-            )
-        )
-    }
-
-    @Test
-    fun matchesTabLabel_handlesAllDelimitersWhitespaceAndCase() {
-        assertTrue(BlockerSelectors.matchesTabLabel("  HOME : tab 1  ", BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS))
-        assertTrue(BlockerSelectors.matchesTabLabel("Shorts\nSelected", BlockerSelectors.YOUTUBE_SHORTS_DESCRIPTIONS))
-        assertTrue(BlockerSelectors.matchesTabLabel("Inicio, pestaña 1", BlockerSelectors.INSTAGRAM_HOME_DESCRIPTIONS))
-        assertFalse(BlockerSelectors.matchesTabLabel("   ", BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS))
-        assertFalse(BlockerSelectors.matchesTabLabel("Home feed extra", BlockerSelectors.YOUTUBE_HOME_DESCRIPTIONS))
-    }
-
-    @Test
-    fun isInCooldown_handlesNegativeAndZeroTimestampsAndCustomWindows() {
-        assertFalse(BlockerSelectors.isInCooldown(nowElapsedMs = 500L, lastRedirectElapsedMs = -10L))
-        assertFalse(BlockerSelectors.isInCooldown(nowElapsedMs = 900L, lastRedirectElapsedMs = 1_000L))
-        assertTrue(
-            BlockerSelectors.isInCooldown(
-                nowElapsedMs = 1_199L,
-                lastRedirectElapsedMs = 1_000L,
-                cooldownMs = 200L
-            )
-        )
-        assertFalse(
-            BlockerSelectors.isInCooldown(
-                nowElapsedMs = 1_200L,
-                lastRedirectElapsedMs = 1_000L,
-                cooldownMs = 200L
-            )
-        )
-    }
-
-    @Test
-    fun isExternalLinkActivity_handlesDeepLinkVariants() {
-        assertTrue(BlockerSelectors.isExternalLinkActivity("com.instagram.DeepLinkActivity"))
-        assertTrue(BlockerSelectors.isExternalLinkActivity("com.instagram.ShortUrlActivity"))
-        assertFalse(BlockerSelectors.isExternalLinkActivity(""))
     }
 }

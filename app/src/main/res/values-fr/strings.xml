@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Short Blocker</string>
     <string name="accessibility_service_label">Short Blocker</string>
-    <string name="accessibility_service_description">Bloque les Reels Instagram, les Shorts YouTube, TikTok et les jeux sélectionnés. Écoute uniquement les applications activées.</string>
+    <string name="accessibility_service_description">Bloque les Reels Instagram, les Shorts YouTube, les vidéos YouTube, TikTok et vos applications sélectionnées. Écoute uniquement les applications configurées.</string>
     <string name="service_status_label">Service d\'accessibilité</string>
     <string name="status_active">Actif</string>
     <string name="status_inactive">Inactif</string>
@@ -10,8 +10,15 @@
     <string name="action_settings">Paramètres</string>
     <string name="action_close">Fermer</string>
     <string name="settings_dialog_title">Paramètres</string>
+    <string name="settings_customization_label">Customisation</string>
+    <string name="settings_customization_action">Ouvrir</string>
     <string name="settings_language_label">Langue</string>
     <string name="settings_version_label">Version</string>
+    <string name="settings_stats_label">Statistiques</string>
+    <string name="settings_feedback_action">Proposer un feedback</string>
+    <string name="changelog_info_cd">Voir les nouveautés</string>
+    <string name="changelog_dialog_title">Nouveautés de la mise à jour</string>
+    <string name="changelog_current_notes">- Ajout et blocage de n\'importe quelle application installée en plus des Reels, Shorts et TikTok\n- Blocage optionnel des vidéos YouTube longues\n- Quotas différenciés par jour de la semaine\n- Bouton rapide Tout activer / Tout désactiver avec exclusions personnalisables\n- Mini-notifications discrètes de temps restant avant la fin d\'un quota\n- Nouvel écran Customisation : 4 thèmes minimalistes (Clair Pur, Noir Pur OLED, Papier E-Ink, Ardoise Minimaliste), visibilité des cibles, filtres des graphiques Stats, ordre personnalisé et choix de la langue FR/EN</string>
     <string name="action_update">Mettre à jour</string>
     <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
     <string name="update_dialog_title">Mise à jour disponible</string>
@@ -30,18 +37,35 @@
     <string name="action_open_app_details">Ouvrir la fiche de l\'app</string>
     <string name="section_short_videos">VIDÉOS COURTES</string>
     <string name="section_games">JEUX</string>
+    <string name="section_special_targets">VIDÉOS &amp; FLUX</string>
+    <string name="section_selected_apps">APPLICATIONS</string>
+    <string name="blocker_selected_apps_empty">Aucune application ajoutée pour le moment.</string>
+    <string name="blocker_manage_apps_button">+ Ajouter / Gérer les applications</string>
     <string name="label_insta_reels">Insta Reels</string>
     <string name="label_youtube_shorts">YouTube Shorts</string>
+    <string name="label_youtube_videos">YouTube Vidéos</string>
     <string name="label_tiktok">TikTok</string>
     <string name="label_brawl_stars">Brawl Stars</string>
     <string name="label_clash_of_clans">Clash of Clans</string>
     <string name="label_clash_royale">Clash Royale</string>
     <string name="cd_instagram_logo">Logo Instagram</string>
     <string name="cd_youtube_logo">Logo YouTube</string>
+    <string name="cd_youtube_videos_logo">Logo YouTube Vidéos</string>
     <string name="cd_tiktok_logo">Logo TikTok</string>
     <string name="cd_brawl_stars_logo">Logo Brawl Stars</string>
     <string name="cd_clash_of_clans_logo">Logo Clash of Clans</string>
     <string name="cd_clash_royale_logo">Logo Clash Royale</string>
+    <string name="cd_generic_app_icon">Icône %1$s</string>
+
+    <!-- Application picker dialog -->
+    <string name="app_picker_title">Choisir des applications</string>
+    <string name="app_picker_search_placeholder">Rechercher une application...</string>
+    <string name="app_picker_empty_search">Aucune application correspondante.</string>
+    <string name="app_picker_empty_installed">Aucune application éligible détectée.</string>
+    <string name="app_picker_loading">Chargement des applications...</string>
+    <string name="app_picker_selected_count_format">%1$d sélectionnée(s)</string>
+    <string name="app_picker_done">Terminer</string>
+    <string name="app_picker_uninstalled_badge">Désinstallée</string>
     <string name="tab_blocker">Bloqueur</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_focus">Focus</string>
@@ -108,4 +132,29 @@
     <string name="duration_hours_minutes_format">%1$dh%2$02d</string>
     <string name="duration_compact_seconds_format">%1$ds</string>
     <string name="duration_compact_minutes_format">%1$dm</string>
+
+    <!-- Ecran de customisation -->
+    <string name="custom_screen_title">Customisation</string>
+    <string name="custom_section_visibility">CIBLES ET VISIBILITÉ</string>
+    <string name="custom_visibility_hide_note">Masquer une cible intégrée désactive aussi son blocage manuel.</string>
+    <string name="custom_visibility_locked_note">Verrouillée par une règle Focus active</string>
+    <string name="custom_section_themes">THÈMES MINIMALISTES</string>
+    <string name="custom_theme_pure_light">Clair Pur</string>
+    <string name="custom_theme_oled_dark">Noir Pur OLED</string>
+    <string name="custom_theme_e_ink_paper">Papier E-Ink</string>
+    <string name="custom_theme_minimal_slate">Ardoise Minimaliste</string>
+    <string name="custom_theme_selected_badge">Actif</string>
+    <string name="custom_section_stats">GRAPHIQUES ET FILTRES STATS</string>
+    <string name="custom_stats_hint">Choisissez les cibles affichées dans les graphiques et filtres Stats.</string>
+    <string name="custom_section_layout">AGENCEMENT ET ORDRE</string>
+    <string name="custom_order_main_tabs">ONGLETS PRINCIPAUX</string>
+    <string name="custom_order_blocker_sections">SECTIONS DU BLOQUEUR</string>
+    <string name="custom_order_special_targets">CARTES CIBLES SPÉCIALES</string>
+    <string name="custom_order_app_cards">CARTES APPLICATIONS</string>
+    <string name="custom_order_apps_hint">Ajoutez au moins deux applications pour personnaliser leur ordre.</string>
+    <string name="custom_move_up_cd">Monter</string>
+    <string name="custom_move_down_cd">Descendre</string>
+    <string name="custom_reset_button">Réinitialiser l\'affichage par défaut</string>
+    <string name="custom_reset_dialog_title">Réinitialiser l\'affichage ?</string>
+    <string name="custom_reset_dialog_message">Le thème, les cibles masquées, les filtres Stats et l\'ordre personnalisé seront réinitialisés. Vos applications et interrupteurs manuels sont conservés.</string>
 </resources>

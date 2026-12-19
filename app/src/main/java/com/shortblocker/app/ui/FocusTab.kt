@@ -26,7 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -47,9 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,11 +65,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerStatsCalculator
+import com.shortblocker.app.data.DailyLimitSchedule
 import com.shortblocker.app.data.DailyQuotaPreferences
 import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.Routine
-import com.shortblocker.app.ui.theme.PureBlack
-import com.shortblocker.app.ui.theme.PureWhite
 import java.time.DayOfWeek
 import java.util.Locale
 import java.util.UUID
@@ -130,7 +129,7 @@ private val ROUTINE_PRESETS = listOf(
 
 private val ROUTINE_PRESET_ROWS: List<List<RoutinePreset>> = ROUTINE_PRESETS.chunked(2)
 
-private val ALL_TARGET_INFO_ROWS: List<List<TargetUiInfo>> = allTargetUiInfos().chunked(2)
+private const val MAX_ROUTINE_ROW_ICONS = 6
 
 private val POMODORO_DURATIONS: List<Pair<Int, Int>> = listOf(
     25 to R.string.focus_duration_25,
@@ -151,9 +150,12 @@ private enum class TimePickerField {
 
 @Composable
 fun FocusTabContent(
+    activeTargets: List<BlockTarget>,
     routines: List<Routine>,
+    limitSchedules: Map<BlockTarget, DailyLimitSchedule>,
     dailyLimitsMinutes: Map<BlockTarget, Int>,
     consumedSecondsToday: Map<BlockTarget, Int>,
+    todayDayOfWeek: DayOfWeek,
     selectedPomodoroMinutes: Int,
     focusEndEpochMs: Long,
     nowEpochMs: Long,
@@ -163,7 +165,7 @@ fun FocusTabContent(
     onSaveRoutine: (Routine) -> Unit,
     onToggleRoutineEnabled: (String, Boolean) -> Unit,
     onDeleteRoutine: (String) -> Unit,
-    onSetDailyLimitMinutes: (BlockTarget, Int) -> Unit
+    onSetLimitSchedule: (BlockTarget, DailyLimitSchedule) -> Unit
 ) {
     val isPomodoroActive = focusEndEpochMs > nowEpochMs
 
@@ -202,7 +204,7 @@ fun FocusTabContent(
                         .semantics { contentDescription = addRoutineCd },
                     shape = RoundedCornerShape(8.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, PureBlack)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -210,7 +212,7 @@ fun FocusTabContent(
                     ) {
                         Text(
                             text = "+",
-                            color = PureBlack,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 17.sp,
                             lineHeight = 17.sp,
                             fontWeight = FontWeight.SemiBold
@@ -229,8 +231,10 @@ fun FocusTabContent(
             )
         }
 
-        val activeLimitsCount = remember(dailyLimitsMinutes) {
-            dailyLimitsMinutes.values.count { it > 0 }
+        val activeLimitsCount = remember(activeTargets, limitSchedules, dailyLimitsMinutes) {
+            activeTargets.count { target ->
+                (limitSchedules[target]?.hasAnyLimit == true) || ((dailyLimitsMinutes[target] ?: 0) > 0)
+            }
         }
         AccordionSectionCard(
             title = stringResource(R.string.focus_section_limits_title),
@@ -239,6 +243,8 @@ fun FocusTabContent(
             badgeText = activeLimitsCount.takeIf { it > 0 }?.toString()
         ) {
             DailyLimitsSectionBody(
+                activeTargets = activeTargets,
+                limitSchedules = limitSchedules,
                 dailyLimitsMinutes = dailyLimitsMinutes,
                 consumedSecondsToday = consumedSecondsToday,
                 onSelectTarget = { target -> limitDialogTarget = target }
@@ -265,6 +271,7 @@ fun FocusTabContent(
 
     if (showRoutineDialog) {
         RoutineEditorDialog(
+            activeTargets = activeTargets,
             initialRoutine = editingRoutine,
             onSave = { routine ->
                 onSaveRoutine(routine)
@@ -287,9 +294,11 @@ fun FocusTabContent(
     if (targetForLimitDialog != null) {
         DailyLimitDialog(
             target = targetForLimitDialog,
-            currentLimitMinutes = dailyLimitsMinutes[targetForLimitDialog] ?: 0,
-            onConfirm = { minutes ->
-                onSetDailyLimitMinutes(targetForLimitDialog, minutes)
+            currentSchedule = limitSchedules[targetForLimitDialog]
+                ?: DailyLimitSchedule.uniform(dailyLimitsMinutes[targetForLimitDialog] ?: 0),
+            todayDayOfWeek = todayDayOfWeek,
+            onConfirm = { schedule ->
+                onSetLimitSchedule(targetForLimitDialog, schedule)
                 limitDialogTarget = null
             },
             onDismiss = { limitDialogTarget = null }
@@ -311,7 +320,7 @@ private fun AccordionSectionCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.5.dp, PureBlack)
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Surface(
@@ -332,7 +341,7 @@ private fun AccordionSectionCard(
                     ) {
                         Text(
                             text = title,
-                            color = PureBlack,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.Bold,
@@ -344,11 +353,11 @@ private fun AccordionSectionCard(
                         if (!badgeText.isNullOrBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (badgeHighlighted) PureBlack else PureBlack.copy(alpha = 0.08f)
+                                color = if (badgeHighlighted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                             ) {
                                 Text(
                                     text = badgeText,
-                                    color = if (badgeHighlighted) PureWhite else PureBlack,
+                                    color = if (badgeHighlighted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                     fontSize = 11.sp,
                                     lineHeight = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -372,7 +381,7 @@ private fun AccordionSectionCard(
                         ChevronIcon(
                             expanded = expanded,
                             modifier = Modifier.size(18.dp),
-                            tint = PureBlack
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -397,7 +406,7 @@ private fun RoutinesSectionBody(
     if (routines.isEmpty()) {
         Text(
             text = stringResource(R.string.focus_routines_empty),
-            color = PureBlack.copy(alpha = 0.55f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
             fontSize = 13.sp,
             lineHeight = 18.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
@@ -436,9 +445,14 @@ private fun RoutineRow(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val contentAlpha = if (routine.enabled) 1f else 0.45f
-    val targetInfos = remember(routine.targets) {
-        allTargetUiInfos().filter { it.target in routine.targets }
+    val iconAlpha = if (routine.enabled) 0.85f else 0.35f
+    val orderedTargets = remember(routine.targets) {
+        routine.targets.sorted()
     }
+    val visibleTargets = remember(orderedTargets) {
+        orderedTargets.take(MAX_ROUTINE_ROW_ICONS)
+    }
+    val overflowCount = (orderedTargets.size - visibleTargets.size).coerceAtLeast(0)
     val scheduleSummary = remember(
         routine.startMinuteOfDay,
         routine.endMinuteOfDay,
@@ -467,7 +481,7 @@ private fun RoutineRow(
             ) {
                 Text(
                     text = routine.name.ifBlank { stringResource(R.string.focus_routine_default_name) },
-                    color = PureBlack.copy(alpha = contentAlpha),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                     fontSize = 15.sp,
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -477,7 +491,7 @@ private fun RoutineRow(
 
                 Text(
                     text = scheduleSummary,
-                    color = PureBlack.copy(alpha = if (routine.enabled) 0.7f else 0.4f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (routine.enabled) 0.7f else 0.4f),
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
@@ -485,19 +499,46 @@ private fun RoutineRow(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (targetInfos.isNotEmpty()) {
+                if (visibleTargets.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        targetInfos.forEach { info ->
-                            Icon(
-                                painter = painterResource(id = info.iconRes),
-                                contentDescription = stringResource(info.labelRes),
-                                tint = PureBlack.copy(alpha = if (routine.enabled) 0.85f else 0.35f),
-                                modifier = Modifier.size(16.dp)
+                        visibleTargets.forEach { target ->
+                            val iconCd = remember(target, configuration) {
+                                targetContentDescription(context, target)
+                            }
+                            MonochromeTargetIcon(
+                                target = target,
+                                contentDescription = iconCd,
+                                tintForVector = MaterialTheme.colorScheme.onSurface.copy(alpha = iconAlpha),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer {
+                                        alpha = if (target is BlockTarget.GenericApp) iconAlpha else 1f
+                                    }
                             )
+                        }
+                        if (overflowCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (routine.enabled) 0.1f else 0.06f)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.focus_routine_apps_more_format,
+                                        overflowCount
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = iconAlpha),
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -516,20 +557,28 @@ private fun RoutineRow(
 
 @Composable
 private fun DailyLimitsSectionBody(
+    activeTargets: List<BlockTarget>,
+    limitSchedules: Map<BlockTarget, DailyLimitSchedule>,
     dailyLimitsMinutes: Map<BlockTarget, Int>,
     consumedSecondsToday: Map<BlockTarget, Int>,
     onSelectTarget: (BlockTarget) -> Unit
 ) {
     val context = LocalContext.current
-    LocalConfiguration.current
-    val rows = allTargetUiInfos()
+    val configuration = LocalConfiguration.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        rows.forEachIndexed { index, info ->
-            key(info.target) {
-                val limitMinutes = dailyLimitsMinutes[info.target] ?: 0
-                val consumedSeconds = consumedSecondsToday[info.target] ?: 0
-                val onRowClick = remember(info.target, onSelectTarget) {
-                    { onSelectTarget(info.target) }
+        activeTargets.forEachIndexed { index, target ->
+            key(target.key) {
+                val schedule = limitSchedules[target] ?: DailyLimitSchedule.NONE
+                val limitMinutes = dailyLimitsMinutes[target] ?: 0
+                val consumedSeconds = consumedSecondsToday[target] ?: 0
+                val label = remember(target, configuration) {
+                    target.getDisplayName(context)
+                }
+                val iconCd = remember(target, configuration) {
+                    targetContentDescription(context, target)
+                }
+                val onRowClick = remember(target, onSelectTarget) {
+                    { onSelectTarget(target) }
                 }
 
                 Surface(
@@ -547,17 +596,17 @@ private fun DailyLimitsSectionBody(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            painter = painterResource(id = info.iconRes),
-                            contentDescription = stringResource(info.contentDescRes),
-                            tint = PureBlack,
+                        MonochromeTargetIcon(
+                            target = target,
+                            contentDescription = iconCd,
+                            tintForVector = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(info.labelRes),
-                                color = PureBlack,
+                                text = label,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 15.sp,
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -572,7 +621,17 @@ private fun DailyLimitsSectionBody(
                                         BlockerStatsCalculator.formatDurationReadable(context, consumedSeconds),
                                         limitMinutes
                                     ),
-                                    color = PureBlack.copy(alpha = 0.65f),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else if (schedule.hasAnyLimit) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.focus_limit_today_off_per_day),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
                                     maxLines = 1,
@@ -584,22 +643,31 @@ private fun DailyLimitsSectionBody(
 
                     Spacer(modifier = Modifier.width(10.dp))
 
-                    val hasLimit = limitMinutes > 0
+                    val hasLimitToday = limitMinutes > 0
+                    val hasOtherDayLimit = !hasLimitToday && schedule.hasAnyLimit
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (hasLimit) PureBlack else Color.Transparent,
+                        color = if (hasLimitToday) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                         border = BorderStroke(
                             1.dp,
-                            if (hasLimit) PureBlack else PureBlack.copy(alpha = 0.45f)
+                            when {
+                                hasLimitToday -> MaterialTheme.colorScheme.onSurface
+                                hasOtherDayLimit -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                            }
                         )
                     ) {
                         Text(
-                            text = if (hasLimit) {
-                                stringResource(R.string.focus_limit_minutes_format, limitMinutes)
-                            } else {
-                                stringResource(R.string.focus_limit_none)
+                            text = when {
+                                hasLimitToday -> stringResource(R.string.focus_limit_minutes_format, limitMinutes)
+                                hasOtherDayLimit -> stringResource(R.string.focus_limit_per_day_badge)
+                                else -> stringResource(R.string.focus_limit_none)
                             },
-                            color = if (hasLimit) PureWhite else PureBlack.copy(alpha = 0.7f),
+                            color = when {
+                                hasLimitToday -> MaterialTheme.colorScheme.surface
+                                hasOtherDayLimit -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            },
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -611,7 +679,7 @@ private fun DailyLimitsSectionBody(
                 }
             }
 
-            if (index < rows.lastIndex) {
+            if (index < activeTargets.lastIndex) {
                 MonochromeDivider(modifier = Modifier.padding(horizontal = 16.dp))
             }
             }
@@ -641,7 +709,7 @@ private fun PomodoroSectionBody(
         if (isActive) {
             Text(
                 text = FocusScheduleEngine.formatPomodoroCountdown(remainingMs),
-                color = PureBlack,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 34.sp,
                 lineHeight = 40.sp,
                 fontWeight = FontWeight.Bold,
@@ -651,7 +719,7 @@ private fun PomodoroSectionBody(
 
             Text(
                 text = stringResource(R.string.focus_pomodoro_active_subtitle),
-                color = PureBlack.copy(alpha = 0.65f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.Medium,
@@ -664,9 +732,9 @@ private fun PomodoroSectionBody(
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = PureBlack
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ),
-                border = BorderStroke(1.dp, PureBlack),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface),
                 contentPadding = PaddingValues(vertical = 10.dp),
                 elevation = null
             ) {
@@ -689,8 +757,8 @@ private fun PomodoroSectionBody(
                         onClick = { onSelectMinutes(minutes) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
-                        color = if (selected) PureBlack else Color.Transparent,
-                        border = BorderStroke(1.dp, PureBlack)
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
                     ) {
                         Box(
                             modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
@@ -698,7 +766,7 @@ private fun PomodoroSectionBody(
                         ) {
                             Text(
                                 text = stringResource(labelRes),
-                                color = if (selected) PureWhite else PureBlack,
+                                color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 13.sp,
                                 lineHeight = 16.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -716,8 +784,8 @@ private fun PomodoroSectionBody(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = PureBlack,
-                    contentColor = PureWhite
+                    containerColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface
                 ),
                 contentPadding = PaddingValues(vertical = 10.dp),
                 elevation = null
@@ -733,7 +801,7 @@ private fun PomodoroSectionBody(
 
             Text(
                 text = stringResource(R.string.focus_pomodoro_hint),
-                color = PureBlack.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
                 textAlign = TextAlign.Center
@@ -744,12 +812,21 @@ private fun PomodoroSectionBody(
 
 @Composable
 private fun RoutineEditorDialog(
+    activeTargets: List<BlockTarget>,
     initialRoutine: Routine?,
     onSave: (Routine) -> Unit,
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val isEditing = initialRoutine != null
+    val availableTargets = remember(activeTargets, initialRoutine) {
+        (activeTargets + (initialRoutine?.targets ?: emptySet())).distinct()
+    }
+    val targetRows = remember(availableTargets) {
+        availableTargets.chunked(2)
+    }
     var name by remember(initialRoutine) {
         mutableStateOf(initialRoutine?.name ?: "")
     }
@@ -762,8 +839,8 @@ private fun RoutineEditorDialog(
     var selectedDays by remember(initialRoutine) {
         mutableStateOf(initialRoutine?.daysOfWeek ?: WEEKDAYS_SET)
     }
-    var selectedTargets by remember(initialRoutine) {
-        mutableStateOf(initialRoutine?.targets ?: BlockTarget.entries.toSet())
+    var selectedTargets by remember(initialRoutine, activeTargets) {
+        mutableStateOf(initialRoutine?.targets ?: activeTargets.toSet())
     }
     var errorMessageRes by remember(initialRoutine) { mutableStateOf<Int?>(null) }
     var activeTimePickerField by remember(initialRoutine) { mutableStateOf<TimePickerField?>(null) }
@@ -778,8 +855,8 @@ private fun RoutineEditorDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             shape = RoundedCornerShape(14.dp),
-            color = PureWhite,
-            border = BorderStroke(1.5.dp, PureBlack)
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -790,7 +867,7 @@ private fun RoutineEditorDialog(
                             R.string.focus_routine_dialog_title_add
                         }
                     ),
-                    color = PureBlack,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -830,8 +907,8 @@ private fun RoutineEditorDialog(
                                         },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) PureBlack else Color.Transparent,
-                                        border = BorderStroke(1.dp, PureBlack)
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -839,7 +916,7 @@ private fun RoutineEditorDialog(
                                         ) {
                                             Text(
                                                 text = presetName,
-                                                color = if (isSelected) PureWhite else PureBlack,
+                                                color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -848,9 +925,9 @@ private fun RoutineEditorDialog(
                                             Text(
                                                 text = stringResource(preset.subtitleRes),
                                                 color = if (isSelected) {
-                                                    PureWhite.copy(alpha = 0.8f)
+                                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
                                                 } else {
-                                                    PureBlack.copy(alpha = 0.65f)
+                                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                                 },
                                                 fontSize = 11.sp,
                                                 maxLines = 1,
@@ -878,18 +955,18 @@ private fun RoutineEditorDialog(
                             Text(
                                 text = stringResource(R.string.focus_routine_name_placeholder),
                                 fontSize = 13.sp,
-                                color = PureBlack.copy(alpha = 0.45f)
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                             )
                         },
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PureBlack,
-                            unfocusedBorderColor = PureBlack.copy(alpha = 0.5f),
-                            cursorColor = PureBlack,
-                            focusedTextColor = PureBlack,
-                            unfocusedTextColor = PureBlack,
-                            focusedLabelColor = PureBlack,
-                            unfocusedLabelColor = PureBlack.copy(alpha = 0.65f)
+                            focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            cursorColor = MaterialTheme.colorScheme.onSurface,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                     )
 
@@ -934,13 +1011,13 @@ private fun RoutineEditorDialog(
                                     .weight(1f)
                                     .height(36.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (selected) PureBlack else Color.Transparent,
-                                border = BorderStroke(1.dp, PureBlack)
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = stringResource(BlockerStatsCalculator.dayInitialRes(day)),
-                                        color = if (selected) PureWhite else PureBlack,
+                                        color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                         fontSize = 13.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
@@ -964,8 +1041,8 @@ private fun RoutineEditorDialog(
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (active) PureBlack else Color.Transparent,
-                                border = BorderStroke(1.dp, PureBlack.copy(alpha = if (active) 1f else 0.5f))
+                                color = if (active) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 1f else 0.5f))
                             ) {
                                 Box(
                                     modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
@@ -973,7 +1050,7 @@ private fun RoutineEditorDialog(
                                 ) {
                                     Text(
                                         text = stringResource(labelRes),
-                                        color = if (active) PureWhite else PureBlack,
+                                        color = if (active) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                         fontSize = 11.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                         maxLines = 1,
@@ -996,13 +1073,14 @@ private fun RoutineEditorDialog(
                                 .weight(1f)
                                 .padding(end = 8.dp)
                         )
-                        val allSelected = selectedTargets.size == BlockTarget.entries.size
+                        val allSelected = availableTargets.isNotEmpty() &&
+                            availableTargets.all { it in selectedTargets }
                         TextButton(
                             onClick = {
                                 selectedTargets = if (allSelected) {
                                     emptySet()
                                 } else {
-                                    BlockTarget.entries.toSet()
+                                    availableTargets.toSet()
                                 }
                                 errorMessageRes = null
                             },
@@ -1016,7 +1094,7 @@ private fun RoutineEditorDialog(
                                         R.string.focus_apps_select_all
                                     }
                                 ),
-                                color = PureBlack,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 textDecoration = TextDecoration.Underline,
@@ -1028,41 +1106,47 @@ private fun RoutineEditorDialog(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ALL_TARGET_INFO_ROWS.forEach { pair ->
+                        targetRows.forEach { rowTargets ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                pair.forEach { info ->
-                                    val selected = info.target in selectedTargets
+                                rowTargets.forEach { target ->
+                                    val selected = target in selectedTargets
+                                    val label = remember(target, configuration) {
+                                        target.getDisplayName(context)
+                                    }
+                                    val iconCd = remember(target, configuration) {
+                                        targetContentDescription(context, target)
+                                    }
                                     Surface(
                                         onClick = {
                                             selectedTargets = if (selected) {
-                                                selectedTargets - info.target
+                                                selectedTargets - target
                                             } else {
-                                                selectedTargets + info.target
+                                                selectedTargets + target
                                             }
                                             errorMessageRes = null
                                         },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) PureBlack else Color.Transparent,
-                                        border = BorderStroke(1.dp, PureBlack)
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(
-                                                painter = painterResource(id = info.iconRes),
-                                                contentDescription = stringResource(info.contentDescRes),
-                                                tint = if (selected) PureWhite else PureBlack,
+                                            MonochromeTargetIcon(
+                                                target = target,
+                                                contentDescription = iconCd,
+                                                tintForVector = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
-                                                text = stringResource(info.labelRes),
-                                                color = if (selected) PureWhite else PureBlack,
+                                                text = label,
+                                                color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                                 fontSize = 12.sp,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 maxLines = 1,
@@ -1071,6 +1155,9 @@ private fun RoutineEditorDialog(
                                         }
                                     }
                                 }
+                                if (rowTargets.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -1078,7 +1165,7 @@ private fun RoutineEditorDialog(
                     errorMessageRes?.let { errRes ->
                         Text(
                             text = stringResource(errRes),
-                            color = PureBlack,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1100,7 +1187,7 @@ private fun RoutineEditorDialog(
                             modifier = Modifier.weight(1f, fill = false),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             colors = ButtonDefaults.textButtonColors(
-                                contentColor = PureBlack.copy(alpha = 0.7f)
+                                contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                             )
                         ) {
                             Text(
@@ -1124,7 +1211,7 @@ private fun RoutineEditorDialog(
                         TextButton(
                             onClick = onDismiss,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = PureBlack)
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                         ) {
                             Text(
                                 text = stringResource(R.string.focus_picker_cancel),
@@ -1172,8 +1259,8 @@ private fun RoutineEditorDialog(
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PureBlack,
-                                contentColor = PureWhite
+                                containerColor = MaterialTheme.colorScheme.onSurface,
+                                contentColor = MaterialTheme.colorScheme.surface
                             ),
                             elevation = null
                         ) {
@@ -1232,7 +1319,7 @@ private fun TimeCardButton(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, PureBlack)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1240,7 +1327,7 @@ private fun TimeCardButton(
         ) {
             Text(
                 text = label,
-                color = PureBlack.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -1248,7 +1335,7 @@ private fun TimeCardButton(
             )
             Text(
                 text = "%02d:%02d".format(Locale.ROOT, minuteOfDay / 60, minuteOfDay % 60),
-                color = PureBlack,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -1273,20 +1360,20 @@ private fun MonochromeTimePickerDialog(
     )
 
     val pickerColors = TimePickerDefaults.colors(
-        clockDialColor = PureBlack.copy(alpha = 0.06f),
-        clockDialSelectedContentColor = PureWhite,
-        clockDialUnselectedContentColor = PureBlack,
-        selectorColor = PureBlack,
-        containerColor = PureWhite,
-        periodSelectorBorderColor = PureBlack,
-        periodSelectorSelectedContainerColor = PureBlack,
-        periodSelectorUnselectedContainerColor = PureWhite,
-        periodSelectorSelectedContentColor = PureWhite,
-        periodSelectorUnselectedContentColor = PureBlack,
-        timeSelectorSelectedContainerColor = PureBlack,
-        timeSelectorUnselectedContainerColor = PureBlack.copy(alpha = 0.08f),
-        timeSelectorSelectedContentColor = PureWhite,
-        timeSelectorUnselectedContentColor = PureBlack
+        clockDialColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+        clockDialSelectedContentColor = MaterialTheme.colorScheme.surface,
+        clockDialUnselectedContentColor = MaterialTheme.colorScheme.onSurface,
+        selectorColor = MaterialTheme.colorScheme.onSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
+        periodSelectorBorderColor = MaterialTheme.colorScheme.onSurface,
+        periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.onSurface,
+        periodSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surface,
+        periodSelectorSelectedContentColor = MaterialTheme.colorScheme.surface,
+        periodSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface,
+        timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.onSurface,
+        timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        timeSelectorSelectedContentColor = MaterialTheme.colorScheme.surface,
+        timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
     )
 
     AlertDialog(
@@ -1296,9 +1383,9 @@ private fun MonochromeTimePickerDialog(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        containerColor = PureWhite,
-        titleContentColor = PureBlack,
-        textContentColor = PureBlack,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(14.dp),
         title = {
             Text(
@@ -1327,8 +1414,8 @@ private fun MonochromeTimePickerDialog(
                 onClick = { onConfirm(pickerState.hour, pickerState.minute) },
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = PureBlack,
-                    contentColor = PureWhite
+                    containerColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface
                 ),
                 elevation = null
             ) {
@@ -1344,7 +1431,7 @@ private fun MonochromeTimePickerDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = PureBlack)
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
             ) {
                 Text(
                     text = stringResource(R.string.focus_picker_cancel),
@@ -1361,55 +1448,81 @@ private fun MonochromeTimePickerDialog(
 @Composable
 private fun DailyLimitDialog(
     target: BlockTarget,
-    currentLimitMinutes: Int,
-    onConfirm: (Int) -> Unit,
+    currentSchedule: DailyLimitSchedule,
+    todayDayOfWeek: DayOfWeek,
+    onConfirm: (DailyLimitSchedule) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val info = remember(target) { targetUiInfoFor(target) }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val label = remember(target, configuration) { target.getDisplayName(context) }
+    val iconCd = remember(target, configuration) { targetContentDescription(context, target) }
     val presets = DailyQuotaPreferences.PRESET_MINUTES
-    var selectedLimit by remember(target, currentLimitMinutes) {
-        mutableIntStateOf(if (currentLimitMinutes in presets) currentLimitMinutes else 0)
+
+    var isPerDayMode by remember(target, currentSchedule) {
+        mutableStateOf(currentSchedule.isPerDay)
     }
-    var customInput by remember(target, currentLimitMinutes) {
+    val initialUniform = remember(target, currentSchedule) {
+        if (currentSchedule.isPerDay) {
+            currentSchedule.minutesFor(todayDayOfWeek)
+        } else {
+            currentSchedule.uniformMinutes
+        }
+    }
+    var selectedUniformLimit by remember(target, currentSchedule) {
+        mutableIntStateOf(if (initialUniform in presets) initialUniform else 0)
+    }
+    var uniformCustomInput by remember(target, currentSchedule) {
         mutableStateOf(
-            if (currentLimitMinutes > 0 && currentLimitMinutes !in presets) {
-                currentLimitMinutes.toString()
-            } else {
-                ""
-            }
+            if (initialUniform > 0 && initialUniform !in presets) initialUniform.toString() else ""
         )
     }
-    var customError by remember(target, currentLimitMinutes) { mutableStateOf(false) }
+
+    var draftPerDay by remember(target, currentSchedule) {
+        mutableStateOf(
+            DayOfWeek.entries.associateWith { day -> currentSchedule.minutesFor(day) }
+        )
+    }
+    var selectedDays by remember(target, currentSchedule) {
+        mutableStateOf<Set<DayOfWeek>>(setOf(todayDayOfWeek))
+    }
+    var perDayCustomInput by remember(target, currentSchedule) { mutableStateOf("") }
+    var customError by remember(target, currentSchedule) { mutableStateOf(false) }
+
+    val selectedDaysCommonLimit: Int? = remember(draftPerDay, selectedDays) {
+        val values = selectedDays.map { draftPerDay[it] ?: 0 }.distinct()
+        if (values.size == 1) values.first() else null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = PureWhite,
-        titleContentColor = PureBlack,
-        textContentColor = PureBlack,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(14.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    painter = painterResource(id = info.iconRes),
-                    contentDescription = stringResource(info.contentDescRes),
-                    tint = PureBlack,
+                MonochromeTargetIcon(
+                    target = target,
+                    contentDescription = iconCd,
+                    tintForVector = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.focus_limit_dialog_subtitle),
-                        color = PureBlack.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = stringResource(info.labelRes),
-                        color = PureBlack,
+                        text = label,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1425,81 +1538,321 @@ private fun DailyLimitDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectionHeader(title = stringResource(R.string.focus_limit_presets_label))
-
-                FlowRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    presets.forEach { minutes ->
-                        val isSelected = customInput.isBlank() && selectedLimit == minutes
-                        Surface(
+                    DailyLimitModePill(
+                        label = stringResource(R.string.focus_limit_mode_uniform),
+                        selected = !isPerDayMode,
+                        onClick = {
+                            if (isPerDayMode) {
+                                val fallback = draftPerDay[todayDayOfWeek]
+                                    ?.takeIf { it > 0 }
+                                    ?: draftPerDay.values.firstOrNull { it > 0 }
+                                    ?: 0
+                                if (fallback in presets) {
+                                    selectedUniformLimit = fallback
+                                    uniformCustomInput = ""
+                                } else {
+                                    selectedUniformLimit = 0
+                                    uniformCustomInput = fallback.toString()
+                                }
+                                customError = false
+                                isPerDayMode = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    DailyLimitModePill(
+                        label = stringResource(R.string.focus_limit_mode_per_day),
+                        selected = isPerDayMode,
+                        onClick = {
+                            if (!isPerDayMode) {
+                                val currentVal = uniformCustomInput.trim().toIntOrNull()
+                                    ?.takeIf { it in 1..600 }
+                                    ?: selectedUniformLimit
+                                draftPerDay = DayOfWeek.entries.associateWith { currentVal }
+                                selectedDays = setOf(todayDayOfWeek)
+                                perDayCustomInput = ""
+                                customError = false
+                                isPerDayMode = true
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (!isPerDayMode) {
+                    SectionHeader(title = stringResource(R.string.focus_limit_presets_label))
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { minutes ->
+                            val isSelected = uniformCustomInput.isBlank() && selectedUniformLimit == minutes
+                            Surface(
+                                onClick = {
+                                    selectedUniformLimit = minutes
+                                    uniformCustomInput = ""
+                                    customError = false
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
+                            ) {
+                                Text(
+                                    text = if (minutes == 0) {
+                                        stringResource(R.string.focus_limit_none)
+                                    } else {
+                                        stringResource(R.string.focus_limit_minutes_format, minutes)
+                                    },
+                                    color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = uniformCustomInput,
+                        onValueChange = { raw ->
+                            uniformCustomInput = raw.filter { it.isDigit() }.take(3)
+                            customError = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = {
+                            Text(
+                                text = stringResource(R.string.focus_limit_custom_label),
+                                fontSize = 12.sp
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.focus_limit_custom_placeholder),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            cursorColor = MaterialTheme.colorScheme.onSurface,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    )
+                } else {
+                    SectionHeader(title = stringResource(R.string.focus_limit_day_selection_label))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val weekdaysSelected = selectedDays == WEEKDAYS_SET
+                        val weekendSelected = selectedDays == WEEKEND_SET
+                        DailyLimitModePill(
+                            label = stringResource(R.string.focus_limit_group_weekdays),
+                            selected = weekdaysSelected,
                             onClick = {
-                                selectedLimit = minutes
-                                customInput = ""
+                                selectedDays = WEEKDAYS_SET
+                                perDayCustomInput = ""
+                                customError = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        DailyLimitModePill(
+                            label = stringResource(R.string.focus_limit_group_weekend),
+                            selected = weekendSelected,
+                            onClick = {
+                                selectedDays = WEEKEND_SET
+                                perDayCustomInput = ""
+                                customError = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DayOfWeek.entries.forEach { day ->
+                            val isSelected = day in selectedDays
+                            val dayMinutes = draftPerDay[day] ?: 0
+                            val dayShort = BlockerStatsCalculator.dayShort(context, day)
+                            Surface(
+                                onClick = {
+                                    selectedDays = setOf(day)
+                                    perDayCustomInput = ""
+                                    customError = false
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected || dayMinutes > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = dayShort,
+                                        color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = if (dayMinutes > 0) "${dayMinutes}m" else "-",
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    SectionHeader(title = stringResource(R.string.focus_limit_presets_label))
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { minutes ->
+                            val isSelected = perDayCustomInput.isBlank() && selectedDaysCommonLimit == minutes
+                            Surface(
+                                onClick = {
+                                    draftPerDay = draftPerDay.toMutableMap().apply {
+                                        for (d in selectedDays) {
+                                            this[d] = minutes
+                                        }
+                                    }
+                                    perDayCustomInput = ""
+                                    customError = false
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
+                            ) {
+                                Text(
+                                    text = if (minutes == 0) {
+                                        stringResource(R.string.focus_limit_none)
+                                    } else {
+                                        stringResource(R.string.focus_limit_minutes_format, minutes)
+                                    },
+                                    color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = perDayCustomInput,
+                            onValueChange = { raw ->
+                                perDayCustomInput = raw.filter { it.isDigit() }.take(3)
+                                customError = false
+                            },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.focus_limit_custom_label),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.focus_limit_custom_placeholder),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                cursorColor = MaterialTheme.colorScheme.onSurface,
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
+                        )
+                        Button(
+                            onClick = {
+                                val parsed = perDayCustomInput.trim().toIntOrNull()
+                                if (parsed == null || parsed !in 1..600) {
+                                    customError = true
+                                    return@Button
+                                }
+                                draftPerDay = draftPerDay.toMutableMap().apply {
+                                    for (d in selectedDays) {
+                                        this[d] = parsed
+                                    }
+                                }
+                                perDayCustomInput = ""
                                 customError = false
                             },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) PureBlack else Color.Transparent,
-                            border = BorderStroke(1.dp, PureBlack)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.onSurface,
+                                contentColor = MaterialTheme.colorScheme.surface
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            elevation = null
                         ) {
                             Text(
-                                text = if (minutes == 0) {
-                                    stringResource(R.string.focus_limit_none)
-                                } else {
-                                    stringResource(R.string.focus_limit_minutes_format, minutes)
-                                },
-                                color = if (isSelected) PureWhite else PureBlack,
+                                text = stringResource(R.string.focus_limit_apply_button),
                                 fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                softWrap = false
                             )
                         }
                     }
                 }
 
-                OutlinedTextField(
-                    value = customInput,
-                    onValueChange = { raw ->
-                        val digitsOnly = raw.filter { it.isDigit() }.take(3)
-                        customInput = digitsOnly
-                        customError = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.focus_limit_custom_label),
-                            fontSize = 12.sp
-                        )
-                    },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.focus_limit_custom_placeholder),
-                            fontSize = 13.sp,
-                            color = PureBlack.copy(alpha = 0.45f)
-                        )
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PureBlack,
-                        unfocusedBorderColor = PureBlack.copy(alpha = 0.5f),
-                        cursorColor = PureBlack,
-                        focusedTextColor = PureBlack,
-                        unfocusedTextColor = PureBlack,
-                        focusedLabelColor = PureBlack,
-                        unfocusedLabelColor = PureBlack.copy(alpha = 0.65f)
-                    )
-                )
-
                 if (customError) {
                     Text(
                         text = stringResource(R.string.focus_limit_custom_error),
-                        color = PureBlack,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1509,22 +1862,41 @@ private fun DailyLimitDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val trimmed = customInput.trim()
-                    if (trimmed.isNotEmpty()) {
-                        val parsed = trimmed.toIntOrNull()
-                        if (parsed == null || parsed !in 1..600) {
-                            customError = true
-                            return@Button
+                    if (!isPerDayMode) {
+                        val trimmed = uniformCustomInput.trim()
+                        if (trimmed.isNotEmpty()) {
+                            val parsed = trimmed.toIntOrNull()
+                            if (parsed == null || parsed !in 1..600) {
+                                customError = true
+                                return@Button
+                            }
+                            onConfirm(DailyLimitSchedule.uniform(parsed))
+                        } else {
+                            onConfirm(DailyLimitSchedule.uniform(selectedUniformLimit))
                         }
-                        onConfirm(parsed)
                     } else {
-                        onConfirm(selectedLimit)
+                        val trimmed = perDayCustomInput.trim()
+                        val finalMap = if (trimmed.isNotEmpty()) {
+                            val parsed = trimmed.toIntOrNull()
+                            if (parsed == null || parsed !in 1..600) {
+                                customError = true
+                                return@Button
+                            }
+                            draftPerDay.toMutableMap().apply {
+                                for (d in selectedDays) {
+                                    this[d] = parsed
+                                }
+                            }
+                        } else {
+                            draftPerDay
+                        }
+                        onConfirm(DailyLimitSchedule.perDay(finalMap))
                     }
                 },
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = PureBlack,
-                    contentColor = PureWhite
+                    containerColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface
                 ),
                 elevation = null
             ) {
@@ -1540,7 +1912,7 @@ private fun DailyLimitDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = PureBlack)
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
             ) {
                 Text(
                     text = stringResource(R.string.focus_picker_cancel),
@@ -1552,4 +1924,36 @@ private fun DailyLimitDialog(
             }
         }
     )
+}
+
+@Composable
+private fun DailyLimitModePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }

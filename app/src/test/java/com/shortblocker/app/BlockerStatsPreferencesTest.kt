@@ -60,6 +60,10 @@ class BlockerStatsPreferencesTest {
         fun seedInt(key: String, value: Int) {
             data[key] = value
         }
+
+        fun seedLong(key: String, value: Long) {
+            data[key] = value
+        }
     }
 
     @Test
@@ -389,5 +393,55 @@ class BlockerStatsPreferencesTest {
         assertNull(snap.peakHour)
         assertNull(snap.lastBlockedEpochMs)
         assertEquals(0, snap.byTarget.getValue(BlockTarget.TIKTOK).weekFor(StatsMetric.BLOCKS))
+    }
+
+    @Test
+    fun legacyGameStats_migrateTransparentlyToCanonicalGenericAppKeysAndRejectScrollsOnNonShortTargets() {
+        val store = InMemoryStatsStore()
+        val today = LocalDate.of(2026, 12, 18)
+        val yesterday = today.minusDays(1)
+
+        // Seed legacy v1.1.0 stats keys for brawl_stars and clash_royale
+        store.seedInt("daily_blocks_${yesterday}_brawl_stars", 4)
+        store.seedInt("daily_time_${yesterday}_brawl_stars", 900)
+        store.seedInt("daily_blocks_${today}_clash_royale", 2)
+        store.seedInt("daily_time_${today}_clash_royale", 300)
+        store.seedInt("hour_blocks_brawl_stars_21", 4)
+        store.seedInt("hour_time_brawl_stars_21", 900)
+        store.seedLong("last_blocked_brawl_stars_epoch_ms", 123_456L)
+        store.seedLong("last_time_brawl_stars_epoch_ms", 234_567L)
+
+        val stats = BlockerStatsPreferences(store)
+        val customApp = BlockTarget.forAppPackage("com.discord")!!
+
+        // Record activity on YouTube Videos and a dynamic custom app
+        stats.recordBlock(BlockTarget.YOUTUBE_VIDEOS, date = today, hourOfDay = 15, nowEpochMs = 300_000L)
+        stats.recordTimeSeconds(BlockTarget.YOUTUBE_VIDEOS, deltaSeconds = 600, date = today, hourOfDay = 15, nowEpochMs = 300_000L)
+        stats.recordScroll(BlockTarget.YOUTUBE_VIDEOS, count = 50, date = today) // must be ignored!
+
+        stats.recordBlock(customApp, date = today, hourOfDay = 16, nowEpochMs = 400_000L)
+        stats.recordTimeSeconds(customApp, deltaSeconds = 120, date = today, hourOfDay = 16, nowEpochMs = 400_000L)
+        stats.recordScroll(customApp, count = 25, date = today) // must be ignored!
+
+        val snap = stats.getSnapshot(today = today)
+
+        // Legacy keys are deleted and data is preserved under BlockTarget.BRAWL_STARS ("app:com.supercell.brawlstars")
+        assertFalse(store.allKeys().contains("daily_blocks_${yesterday}_brawl_stars"))
+        assertFalse(store.allKeys().contains("hour_blocks_brawl_stars_21"))
+        assertEquals(4, snap.weekTotalFor(StatsMetric.BLOCKS, BlockTarget.BRAWL_STARS))
+        assertEquals(900, snap.weekTotalFor(StatsMetric.TIME_SECONDS, BlockTarget.BRAWL_STARS))
+        assertEquals(21, snap.peakHourFor(StatsMetric.BLOCKS, BlockTarget.BRAWL_STARS))
+        assertEquals(123_456L, snap.lastActivityEpochMsFor(StatsMetric.BLOCKS, BlockTarget.BRAWL_STARS))
+        assertEquals(2, snap.todayTotalFor(StatsMetric.BLOCKS, BlockTarget.CLASH_ROYALE))
+        assertEquals(300, snap.todayTotalFor(StatsMetric.TIME_SECONDS, BlockTarget.CLASH_ROYALE))
+
+        // YouTube Videos & custom app tracked blocks/time, zero scrolls
+        assertEquals(1, snap.todayTotalFor(StatsMetric.BLOCKS, BlockTarget.YOUTUBE_VIDEOS))
+        assertEquals(600, snap.todayTotalFor(StatsMetric.TIME_SECONDS, BlockTarget.YOUTUBE_VIDEOS))
+        assertEquals(0, snap.todayTotalFor(StatsMetric.SCROLLS, BlockTarget.YOUTUBE_VIDEOS))
+        assertEquals(1, snap.todayTotalFor(StatsMetric.BLOCKS, customApp))
+        assertEquals(120, snap.todayTotalFor(StatsMetric.TIME_SECONDS, customApp))
+        assertEquals(0, snap.todayScrollsTotal)
+        assertEquals(0, snap.weekScrollsTotal)
     }
 }
