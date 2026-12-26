@@ -18,7 +18,9 @@
     <string name="settings_feedback_action">Proposer un feedback</string>
     <string name="changelog_info_cd">Voir les nouveautés</string>
     <string name="changelog_dialog_title">Nouveautés de la mise à jour</string>
-    <string name="changelog_current_notes">- 5 thèmes raffinés avec aperçu miniature (Studio Clair, Papier Éditorial, Charbon OLED, Ardoise Nordique, Forêt Sombre)\n- Refonte de l\'écran Analyse détaillée (distribution 24h sur 7 jours glissants, moyennes par jour)\n- Série de protection avec période de grâce de 30 minutes (ex. app bancaire)\n- Option de suivi passif temps/scrolls (désactivée par défaut pour préserver la batterie)\n- Boîte de divulgation préalable Accessibilité et finitions UI/UX / TalkBack\n- Sélecteur d\'applications amélioré, vidéos YouTube longues, quotas par jour et langue FR/EN</string>
+    <string name="changelog_eyebrow">NOUVEAUTÉS</string>
+    <string name="changelog_subtitle">Les principales évolutions de cette version.</string>
+    <string name="changelog_current_notes">5 thèmes raffinés | Studio Clair, Papier Éditorial, Charbon OLED, Ardoise Nordique et Forêt Sombre avec aperçus miniatures.\nAnalyse détaillée repensée | Distribution 24h sur 7 jours glissants, moyennes par jour et métriques clarifiées.\nSérie de protection (grâce 30 min) | Coupez temporairement le bloqueur (ex. app bancaire) sans casser votre série.\nSuivi passif optionnel | Désactivé par défaut pour une mise en veille batterie stricte.\nConfidentialité et finitions | Divulgation préalable Accessibilité, navigation plus fluide et améliorations TalkBack.</string>
     <string name="action_update">Mettre à jour</string>
     <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
     <string name="update_dialog_title">Mise à jour disponible</string>

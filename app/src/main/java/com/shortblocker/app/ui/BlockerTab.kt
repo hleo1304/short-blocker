@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -50,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerSectionId
@@ -925,6 +929,44 @@ private fun VersionInfoBadge(
     }
 }
 
+private data class ChangelogEntry(
+    val title: String,
+    val body: String?
+)
+
+private fun parseChangelogEntries(raw: String): List<ChangelogEntry> = raw
+    .lineSequence()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+    .map { line ->
+        val cleaned = line
+            .removePrefix("- ")
+            .removePrefix("* ")
+            .trim()
+        val pipeIdx = cleaned.indexOf(" | ")
+        if (pipeIdx > 0) {
+            val title = cleaned.substring(0, pipeIdx).trim()
+            val body = cleaned.substring(pipeIdx + 3).trim().takeIf { it.isNotEmpty() }
+            if (title.isNotEmpty()) ChangelogEntry(title, body) else ChangelogEntry(cleaned, null)
+        } else {
+            val spacedColonIdx = cleaned.indexOf(" : ")
+            val colonIdx = if (spacedColonIdx > 0) spacedColonIdx else cleaned.indexOf(": ")
+            val sepLen = if (spacedColonIdx > 0) 3 else 2
+            if (colonIdx > 0) {
+                val title = cleaned.substring(0, colonIdx).trim()
+                val body = cleaned.substring(colonIdx + sepLen).trim().takeIf { it.isNotEmpty() }
+                if (title.isNotEmpty() && body != null) {
+                    ChangelogEntry(title, body)
+                } else {
+                    ChangelogEntry(cleaned, null)
+                }
+            } else {
+                ChangelogEntry(cleaned, null)
+            }
+        }
+    }
+    .toList()
+
 @Composable
 private fun ChangelogDialog(
     currentVersionName: String,
@@ -933,46 +975,197 @@ private fun ChangelogDialog(
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalShortBlockerThemeTokens.current
-    AlertDialog(
+    val closeCd = stringResource(R.string.action_close)
+    val entries = remember(changelogText) { parseChangelogEntries(changelogText) }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        titleContentColor = colors.onSurface,
-        textContentColor = colors.onSurface,
-        shape = RoundedCornerShape(tokens.cardCornerRadius),
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.changelog_dialog_title),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = stringResource(R.string.version_offline_format, currentVersionName),
-                    color = colors.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        },
-        text = {
-            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    text = changelogText,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
-            ) {
-                Text(
-                    text = stringResource(R.string.action_close),
-                    fontWeight = FontWeight.SemiBold
-                )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(tokens.cardCornerRadius + 4.dp),
+            color = colors.background,
+            border = BorderStroke(tokens.cardEmphasisBorderWidth, tokens.cardBorderColor)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.changelog_eyebrow),
+                                color = colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.2.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.primary)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.version_offline_format, currentVersionName),
+                                    color = colors.onPrimary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            Surface(
+                                onClick = onDismiss,
+                                shape = RoundedCornerShape(tokens.controlCornerRadius),
+                                color = colors.surface,
+                                border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .semantics { contentDescription = closeCd }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    CloseCrossIcon(
+                                        color = colors.onSurface,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.changelog_dialog_title),
+                        color = colors.onBackground,
+                        fontSize = 22.sp,
+                        lineHeight = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp
+                    )
+
+                    Text(
+                        text = stringResource(R.string.changelog_subtitle),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+
+                MonochromeDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
+                        color = colors.surface,
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            entries.forEachIndexed { index, entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 6.dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.primary)
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = entry.title,
+                                            color = colors.onSurface,
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (!entry.body.isNullOrBlank()) {
+                                            Text(
+                                                text = entry.body,
+                                                color = colors.onSurfaceVariant,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (index < entries.lastIndex) {
+                                    MonochromeDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                MonochromeDivider()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(tokens.controlCornerRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        elevation = null
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_close),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
-    )
+    }
 }

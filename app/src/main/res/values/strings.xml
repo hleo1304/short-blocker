@@ -18,7 +18,9 @@
     <string name="settings_feedback_action">Send feedback</string>
     <string name="changelog_info_cd">View what\'s new</string>
     <string name="changelog_dialog_title">What\'s new</string>
-    <string name="changelog_current_notes">- 5 refined themes with miniature UI previews (Pure Studio, Editorial Paper, OLED Charcoal, Nordic Slate, Deep Forest)\n- Overhauled Detailed insights screen with rolling 7-day 24h distribution and daily averages\n- Protection streak with 30-minute grace period for brief pauses (e.g. banking apps)\n- Optional passive tracking toggle (off by default for strict battery standby)\n- Prominent Accessibility disclosure dialog and UI/UX accessibility polish\n- Full FR/EN localization, custom app picker, YouTube long-form toggle, and per-day quotas</string>
+    <string name="changelog_eyebrow">WHAT\'S NEW</string>
+    <string name="changelog_subtitle">Latest improvements in this release.</string>
+    <string name="changelog_current_notes">5 refined themes | Pure Studio, Editorial Paper, OLED Charcoal, Nordic Slate, and Deep Forest with miniature UI previews.\nDetailed insights overhaul | Rolling 7-day 24h distribution, daily averages, and cleaner metrics.\n30-min protection streak grace | Pause briefly for a banking app without losing your streak.\nPassive tracking toggle | Off by default for strict battery standby when blockers are paused.\nPrivacy and polish | Prominent Accessibility disclosure, smoother navigation, and TalkBack improvements.</string>
     <string name="action_update">Update</string>
     <string name="update_available_format">Update available (v%1$s)</string>
     <string name="update_dialog_title">Update available</string>
