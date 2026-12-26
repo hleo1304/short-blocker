@@ -1,6 +1,7 @@
 package com.shortblocker.app.data
 
 import java.time.DayOfWeek
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 data class ImpulsivityMetrics(
@@ -33,7 +34,25 @@ data class RollingTrendStats(
     val recentScrolls: Int,
     val previousScrolls: Int,
     val scrollsDeltaPercent: Double?
-)
+) {
+    val recentAvgBlocksPerDay: Double
+        get() = if (recentDaysCount > 0) recentBlocks.toDouble() / recentDaysCount.toDouble() else 0.0
+
+    val previousAvgBlocksPerDay: Double
+        get() = if (previousDaysCount > 0) previousBlocks.toDouble() / previousDaysCount.toDouble() else 0.0
+
+    val recentAvgTimeSecondsPerDay: Double
+        get() = if (recentDaysCount > 0) recentTimeSeconds.toDouble() / recentDaysCount.toDouble() else 0.0
+
+    val previousAvgTimeSecondsPerDay: Double
+        get() = if (previousDaysCount > 0) previousTimeSeconds.toDouble() / previousDaysCount.toDouble() else 0.0
+
+    val recentAvgScrollsPerDay: Double
+        get() = if (recentDaysCount > 0) recentScrolls.toDouble() / recentDaysCount.toDouble() else 0.0
+
+    val previousAvgScrollsPerDay: Double
+        get() = if (previousDaysCount > 0) previousScrolls.toDouble() / previousDaysCount.toDouble() else 0.0
+}
 
 data class TargetShareEntry(
     val target: BlockTarget,
@@ -71,6 +90,7 @@ data class NerdStatsReport(
     val weekdayVsWeekend: WeekdayWeekendStats,
     val rollingTrend: RollingTrendStats,
     val quotaStreakDays: Int?,
+    val protectionStreak: ProtectionStreakStatus = ProtectionStreakStatus(),
     val targetTimeShares: List<TargetShareEntry>,
     val usageTransfers: List<UsageTransferInsight>,
     val estimatedProtectedSeconds: Int,
@@ -83,18 +103,29 @@ data class NerdStatsReport(
  */
 object NerdStatsCalculator {
 
+    const val QUOTA_FLUSH_TOLERANCE_SECONDS = 10
+
     private const val HOURS_PER_DAY = 24
-    private const val DEFAULT_ESTIMATED_SECONDS_PER_BLOCK = 180
-    private const val MIN_ESTIMATED_SECONDS_PER_BLOCK = 60
-    private const val MAX_ESTIMATED_SECONDS_PER_BLOCK = 600
+    private const val DEFAULT_ESTIMATED_MINUTES_PER_BLOCK = 3
+    private const val MIN_ESTIMATED_MINUTES_PER_BLOCK = 1
+    private const val MAX_ESTIMATED_MINUTES_PER_BLOCK = 10
     private const val RECENT_TREND_DAYS = 3
+
+    private const val MIN_TRANSFER_ACTIVE_DAYS = 4
+    private const val MIN_TRANSFER_GROUP_DAYS = 2
+    private const val MIN_TRANSFER_SHORT_BLOCKS = 5
+    private const val MIN_TRANSFER_HIGH_AVG_SECONDS = 180.0
+    private const val MIN_TRANSFER_DELTA_SECONDS = 120.0
+    private const val MIN_TRANSFER_LIFT_RATIO = 1.25
+    private const val MIN_TRANSFER_ZERO_BASE_HIGH_AVG_SECONDS = 300.0
 
     private val WEEKEND_DAYS = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 
     fun compute(
         raw: NerdStatsRawData,
         dailyLimitSchedules: Map<BlockTarget, DailyLimitSchedule> = emptyMap(),
-        generatedAtIso: String = ""
+        generatedAtIso: String = "",
+        quotaConfiguredDates: Map<BlockTarget, LocalDate> = emptyMap()
     ): NerdStatsReport {
         val snapshot = raw.snapshot
         val targets = buildList {
@@ -191,16 +222,31 @@ object NerdStatsCalculator {
         )
 
         val sortedDays = snapshot.last7Days.sortedBy { it.date }
+        val quotaHistorySorted = (if (raw.quotaHistoryDays.isNotEmpty()) raw.quotaHistoryDays else snapshot.last7Days)
+            .sortedBy { it.date }
+        val earliestActiveDay = quotaHistorySorted.firstOrNull { day ->
+            day.totalFor(StatsMetric.BLOCKS, targets) > 0 ||
+                day.totalFor(StatsMetric.TIME_SECONDS, targets) > 0 ||
+                day.totalFor(StatsMetric.SCROLLS, targets) > 0
+        }?.date
+        val effectiveTrackingStart = raw.trackingStartDate ?: earliestActiveDay ?: raw.today
         val weekdayVsWeekend = computeWeekdayVsWeekend(sortedDays, targets)
         val rollingTrend = computeRollingTrend(sortedDays, targets)
-        val quotaStreakDays = computeQuotaStreak(sortedDays, dailyLimitSchedules)
+        val quotaStreakDays = computeQuotaStreak(
+            sortedDays = quotaHistorySorted,
+            dailyLimitSchedules = dailyLimitSchedules,
+            today = raw.today,
+            trackingStartDate = effectiveTrackingStart,
+            quotaConfiguredDates = quotaConfiguredDates
+        )
         val targetTimeShares = computeTargetShares(targets, snapshot.byTarget, totalWeekTimeSeconds)
         val usageTransfers = computeUsageTransfers(sortedDays, targets)
 
-        val basisSeconds = globalAverageSessionSeconds
-            ?.roundToInt()
-            ?.coerceIn(MIN_ESTIMATED_SECONDS_PER_BLOCK, MAX_ESTIMATED_SECONDS_PER_BLOCK)
-            ?: DEFAULT_ESTIMATED_SECONDS_PER_BLOCK
+        val basisMinutes = globalAverageSessionSeconds
+            ?.let { (it / 60.0).roundToInt() }
+            ?.coerceIn(MIN_ESTIMATED_MINUTES_PER_BLOCK, MAX_ESTIMATED_MINUTES_PER_BLOCK)
+            ?: DEFAULT_ESTIMATED_MINUTES_PER_BLOCK
+        val basisSeconds = basisMinutes * 60
         val estimatedProtectedSeconds = if (totalWeekBlocks == 0) {
             0
         } else {
@@ -229,6 +275,7 @@ object NerdStatsCalculator {
             weekdayVsWeekend = weekdayVsWeekend,
             rollingTrend = rollingTrend,
             quotaStreakDays = quotaStreakDays,
+            protectionStreak = raw.protectionStreak,
             targetTimeShares = targetTimeShares,
             usageTransfers = usageTransfers,
             estimatedProtectedSeconds = estimatedProtectedSeconds,
@@ -363,28 +410,56 @@ object NerdStatsCalculator {
         )
     }
 
-    private fun computeQuotaStreak(
+    /**
+     * Counts consecutive completed days (strictly before [today]) where every active daily limit
+     * was respected within [toleranceSeconds] (absorbing 5s watchdog flush overshoot).
+     * - Excludes [today] while still in progress so the user is not credited before midnight,
+     *   except if [today] has already violated an active limit (which immediately breaks the streak to 0).
+     * - Supports arbitrary multi-week history without a 7-day cap.
+     */
+    fun computeQuotaStreak(
         sortedDays: List<DailyStats>,
-        dailyLimitSchedules: Map<BlockTarget, DailyLimitSchedule>
+        dailyLimitSchedules: Map<BlockTarget, DailyLimitSchedule>,
+        today: LocalDate? = sortedDays.lastOrNull()?.date,
+        trackingStartDate: LocalDate? = null,
+        toleranceSeconds: Int = QUOTA_FLUSH_TOLERANCE_SECONDS,
+        quotaConfiguredDates: Map<BlockTarget, LocalDate> = emptyMap()
     ): Int? {
         val activeSchedules = dailyLimitSchedules.filterValues { it.hasAnyLimit }
         if (activeSchedules.isEmpty()) return null
+        val safeTolerance = toleranceSeconds.coerceAtLeast(0).toLong()
 
-        var streak = 0
-        for (day in sortedDays.asReversed()) {
+        fun isDayViolated(day: DailyStats): Pair<Boolean, Boolean> {
             var anyLimitApplied = false
-            var violated = false
             for ((target, schedule) in activeSchedules) {
+                val configuredSince = quotaConfiguredDates[target]
+                if (configuredSince != null && day.date.isBefore(configuredSince)) continue
                 val limitMinutes = schedule.minutesFor(day.date.dayOfWeek)
                 if (limitMinutes > 0) {
                     anyLimitApplied = true
-                    val usedSeconds = day.metricsFor(target).timeSeconds
-                    if (usedSeconds.toLong() > limitMinutes.toLong() * 60L) {
-                        violated = true
-                        break
+                    val usedSeconds = day.metricsFor(target).timeSeconds.coerceAtLeast(0).toLong()
+                    val maxAllowedSeconds = limitMinutes.toLong() * 60L + safeTolerance
+                    if (usedSeconds > maxAllowedSeconds) {
+                        return true to true
                     }
                 }
             }
+            return anyLimitApplied to false
+        }
+
+        if (today != null) {
+            val todayEntry = sortedDays.firstOrNull { it.date == today }
+            if (todayEntry != null) {
+                val (_, violatedToday) = isDayViolated(todayEntry)
+                if (violatedToday) return 0
+            }
+        }
+
+        var streak = 0
+        for (day in sortedDays.asReversed()) {
+            if (today != null && !day.date.isBefore(today)) continue
+            if (trackingStartDate != null && day.date.isBefore(trackingStartDate)) break
+            val (anyLimitApplied, violated) = isDayViolated(day)
             if (violated) break
             if (anyLimitApplied) {
                 streak += 1
@@ -429,23 +504,29 @@ object NerdStatsCalculator {
             day.totalFor(StatsMetric.BLOCKS, targets) > 0 ||
                 day.totalFor(StatsMetric.TIME_SECONDS, targets) > 0
         }
-        if (activeDays.size < 2) return emptyList()
+        if (activeDays.size < MIN_TRANSFER_ACTIVE_DAYS) return emptyList()
 
         val shortTargets = BlockTarget.scrollCapableTargets
         val dayShortBlocks = activeDays.map { day ->
             day to shortTargets.sumOf { day.metricsFor(it).blocks }
         }
-        if (dayShortBlocks.none { it.second > 0 }) return emptyList()
+        val totalShortBlocks = dayShortBlocks.sumOf { it.second }
+        if (totalShortBlocks < MIN_TRANSFER_SHORT_BLOCKS) return emptyList()
 
         val averageShortBlocks = dayShortBlocks.map { it.second }.average()
         val highDays = dayShortBlocks.filter { it.second > averageShortBlocks }.map { it.first }
         val lowDays = dayShortBlocks.filter { it.second <= averageShortBlocks }.map { it.first }
-        if (highDays.isEmpty() || lowDays.isEmpty()) return emptyList()
+        if (highDays.size < MIN_TRANSFER_GROUP_DAYS || lowDays.size < MIN_TRANSFER_GROUP_DAYS) {
+            return emptyList()
+        }
 
-        val dominantSource = shortTargets
+        val highDayBlocksBySource = shortTargets
             .map { target -> target to highDays.sumOf { it.metricsFor(target).blocks } }
             .filter { it.second > 0 }
+        val totalHighShortBlocks = highDayBlocksBySource.sumOf { it.second }
+        val dominantSource = highDayBlocksBySource
             .maxByOrNull { it.second }
+            ?.takeIf { (_, count) -> totalHighShortBlocks > 0 && count * 2 >= totalHighShortBlocks }
             ?.first
 
         val candidates = targets.filter { !it.supportsScrolls }
@@ -453,8 +534,17 @@ object NerdStatsCalculator {
         for (candidate in candidates) {
             val highAvg = highDays.map { it.metricsFor(candidate).timeSeconds }.average()
             val lowAvg = lowDays.map { it.metricsFor(candidate).timeSeconds }.average()
-            if (highAvg > 0.0 && highAvg > lowAvg) {
-                val lift = if (lowAvg > 0.0) highAvg / lowAvg else null
+            val delta = highAvg - lowAvg
+            if (highAvg < MIN_TRANSFER_HIGH_AVG_SECONDS || delta < MIN_TRANSFER_DELTA_SECONDS) {
+                continue
+            }
+            val lift = if (lowAvg > 0.0) highAvg / lowAvg else null
+            val passesLift = if (lift != null) {
+                lift >= MIN_TRANSFER_LIFT_RATIO
+            } else {
+                highAvg >= MIN_TRANSFER_ZERO_BASE_HIGH_AVG_SECONDS
+            }
+            if (passesLift) {
                 insights.add(
                     UsageTransferInsight(
                         sourceShortVideoTarget = dominantSource,

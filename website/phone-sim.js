@@ -13,6 +13,7 @@
     fr: {
       demoBadge: 'Démo',
       settingsAria: 'Paramètres',
+      tabsAria: "Onglets de l'application",
       tabs: { blocker: 'Bloqueur', stats: 'Stats', focus: 'Focus' },
       secSpecial: 'VIDÉOS & FLUX',
       secApps: 'APPLICATIONS',
@@ -35,16 +36,16 @@
       lockedRoutine: 'Déblocage dans 1h20',
       quotaExhausted: 'Temps écoulé',
       quotaRemaining: 'Il reste {m} min',
-      versionUpToDate: 'v1.2.0 - À jour',
+      versionUpToDate: 'v1.2.1 - À jour',
       changelogTitle: 'Nouveautés de la mise à jour',
       changelogCd: 'Voir les nouveautés',
       changelogItems: [
-        "Ajout et blocage de n'importe quelle application installée en plus des Reels, Shorts et TikTok",
-        'Blocage optionnel des vidéos YouTube longues',
-        'Quotas différenciés par jour de la semaine',
-        'Bouton rapide Tout activer / Tout désactiver avec exclusions personnalisables',
-        "Mini-notifications discrètes de temps restant avant la fin d'un quota",
-        'Nouvel écran Customisation : 4 thèmes minimalistes, visibilité des cibles et langue FR/EN'
+        '5 thèmes raffinés avec aperçu miniature (Studio Clair, Papier Éditorial, Charbon OLED, Ardoise Nordique, Forêt Sombre)',
+        "Refonte de l'écran Analyse détaillée (distribution 24h sur 7 jours glissants, moyennes par jour)",
+        'Série de protection avec période de grâce de 30 minutes (ex. app bancaire)',
+        'Option de suivi passif temps/scrolls (désactivée par défaut pour préserver la batterie)',
+        'Boîte de divulgation préalable Accessibilité et finitions UI/UX / TalkBack',
+        "Sélecteur d'applications amélioré, vidéos YouTube longues, quotas par jour et langue FR/EN"
       ],
       ytVideosName: 'YouTube Vidéos',
       ytVideosShort: 'YT Vidéos',
@@ -53,6 +54,7 @@
       pickerSearch: 'Rechercher une application...',
       pickerEmpty: 'Aucune application correspondante.',
       pickerCount: '{n} sélectionnée(s)',
+      clearSearchAria: 'Effacer la recherche',
       done: 'Terminer',
       close: 'Fermer',
       save: 'Enregistrer',
@@ -65,15 +67,15 @@
       serviceActive: 'Actif',
       serviceBtn: 'Paramètres',
       serviceToast: "Service d'accessibilité actif - 100 % local, désactivable à tout moment",
-      customLabel: 'Customisation',
+      customLabel: 'Personnalisation',
       versionLabel: 'Version',
       statsLabel: 'Statistiques',
       feedbackAction: 'Proposer un feedback',
       resetTitle: 'Réinitialiser les stats ?',
       resetMsg: "Tous les compteurs et l'historique local seront remis à zéro.",
       resetDone: 'Statistiques réinitialisées',
-      customTitle: 'Customisation',
-      customThemes: 'THÈMES MINIMALISTES',
+      customTitle: 'Personnalisation',
+      customThemes: 'THÈMES RAFFINÉS',
       customLang: 'LANGUE',
       customVis: 'CIBLES ET VISIBILITÉ',
       customVisNote: 'Masquer une cible intégrée désactive aussi son blocage manuel.',
@@ -84,10 +86,11 @@
       customResetToast: 'Affichage réinitialisé par défaut',
       themeActive: 'Actif',
       themes: {
-        pure_light: 'Clair Pur',
-        oled_dark: 'Charbon',
-        e_ink_paper: 'Papier E-Ink',
-        minimal_slate: 'Ardoise Minimaliste'
+        pure_light: 'Studio Clair',
+        e_ink_paper: 'Papier Éditorial',
+        oled_dark: 'Charbon OLED',
+        minimal_slate: 'Ardoise Nordique',
+        deep_forest: 'Forêt Sombre'
       },
       statsKpi: {
         blocked: ['BLOQUÉS AUJ.', 'BLOQUÉS 7 JOURS'],
@@ -106,6 +109,11 @@
       statsAll: 'Tous',
       statsAvg: 'Moy.',
       statsAvg7d: 'Moyenne 7j : {v}',
+      statsChartAria: 'Graphique sur 7 jours',
+      statsMetricsAria: 'Métrique statistique',
+      statsFiltersAria: 'Filtrer par application',
+      statsOthersOne: '+1 autre',
+      statsOthersMany: '+{n} autres',
       statsTodayShort: 'Auj.',
       statsTodayFull: "Aujourd'hui",
       statsAppPeriod: '{t} auj. / {w} 7j',
@@ -113,7 +121,7 @@
       statsJustNow: "à l'instant",
       statsMinsAgo: 'il y a 12 min',
       statsNoData: 'Aucune donnée enregistrée.',
-      statsAllHidden: 'Toutes les cibles sont masquées dans Stats. Réactivez-les dans Paramètres > Customisation.',
+      statsAllHidden: 'Toutes les cibles sont masquées dans Stats. Réactivez-les dans Paramètres > Personnalisation.',
       statsNerdHint: 'Astuce : 10 clics rapides ou appui long sur Stats',
       daysShortChart: ['Jeu', 'Ven', 'Sam', 'Dim', 'Lun', 'Mar', 'Auj.'],
       daysFullChart: ['Jeudi', 'Vendredi', 'Samedi', 'Dimanche', 'Lundi', 'Mardi', "Aujourd'hui"],
@@ -147,7 +155,7 @@
       deleteAction: 'Supprimer',
       toastBlocked: 'Bloqueur {app} activé',
       toastAllowed: '{app} autorisé',
-      toastQuotaLeft: "{app} : {m} min restantes aujourd'hui",
+      toastQuotaLeft: "{app} : encore {m} min aujourd'hui",
       toastQuotaOut: '{app} bloqué - Temps écoulé',
       toastLockedPomo: 'Verrouillé pendant la session Pomodoro',
       toastLockedRoutine: 'Bloqueur {app} activé - fin dans 1h20',
@@ -158,10 +166,9 @@
       toastAppAdded: '{app} ajoutée au bloqueur',
       toastAppRemoved: '{app} retirée du bloqueur',
       toastTheme: 'Thème : {name}',
-      nerdTitle: 'Stats pour les nerds',
-      nerdSub: 'Diagnostics locaux sur 7 jours et 24h',
-      nerdBadge: 'LOCAL',
+      nerdTitle: 'Analyse détaillée',
       nerdSecHourly: 'DISTRIBUTION 24H',
+      nerdChartAria: 'Distribution sur 24 heures',
       nerdPeak: 'Pic : {p}',
       nerdTotal: 'Total : {t}',
       nerdSelectedHour: 'Sélection {h} : {v}',
@@ -170,22 +177,23 @@
       nerdSecMetrics: 'MÉTRIQUES AVANCÉES',
       nerdScrollSpeed: 'VITESSE DE SCROLL (/MIN)',
       nerdImpulsivity: "INDICE D'IMPULSIVITÉ",
-      nerdBursts: 'Rafales (<=5m) : {n}',
-      nerdPeakShare: 'Part du pic : {p}%',
-      nerdWdWe: 'Semaine vs week-end (moy./jour)',
-      nerdWdWeRatio: 'WE/Sem : {r}',
+      nerdBursts: 'Relances rapides (< 5 min) : {n}',
+      nerdPeakShare: 'Sur heure de pic : {p} %',
+      nerdWdWe: 'Semaine vs week-end',
+      nerdWdWeRatio: 'WE x{r}',
       nerdWeekday: 'SEMAINE',
       nerdWeekend: 'WEEK-END',
       nerdSecInsights: 'DONNÉES CROISÉES & ANALYSES',
       nerdProtected: 'TEMPS PROTÉGÉ ESTIMÉ (7J)',
-      nerdProtectedBasis: 'Base prudente : 3 min par blocage évité.',
+      nerdProtectedBasis: 'Estimation : 3 min gagnées par blocage.',
       nerdTimeShare: 'Part de temps par cible',
       nerdTransfers: "Reports d'usage observés",
-      nerdTransferRow: 'Fort : {h} / Faible : {l} (x : {x})'
+      nerdTransferRow: 'Fort : {h} / Faible : {l} (x{x})'
     },
     en: {
       demoBadge: 'Demo',
       settingsAria: 'Settings',
+      tabsAria: 'Application tabs',
       tabs: { blocker: 'Blocker', stats: 'Stats', focus: 'Focus' },
       secSpecial: 'VIDEOS & FEEDS',
       secApps: 'APPLICATIONS',
@@ -208,16 +216,16 @@
       lockedRoutine: 'Unlocks in 1h20',
       quotaExhausted: "Time's up",
       quotaRemaining: '{m} min left',
-      versionUpToDate: 'v1.2.0 - Up to date',
+      versionUpToDate: 'v1.2.1 - Up to date',
       changelogTitle: "What's new",
       changelogCd: "View what's new",
       changelogItems: [
-        'Block any installed application in addition to Reels, Shorts, and TikTok',
-        'Optional YouTube long-form Videos blocking',
-        'Per-day quotas with custom limits for each day of the week',
-        'Quick Enable all / Disable all button with configurable exclusions',
-        'Discreet remaining-time mini-notifications before a quota runs out',
-        'New Customization screen: 4 minimalist themes, target visibility, and FR/EN language'
+        '5 refined themes with miniature UI previews (Pure Studio, Editorial Paper, OLED Charcoal, Nordic Slate, Deep Forest)',
+        'Overhauled Detailed insights screen with rolling 7-day 24h distribution and daily averages',
+        'Protection streak with 30-minute grace period for brief pauses (e.g. banking apps)',
+        'Optional passive tracking toggle (off by default for strict battery standby)',
+        'Prominent Accessibility disclosure dialog and UI/UX accessibility polish',
+        'Enhanced app picker, YouTube long-form toggle, per-day quotas, and FR/EN language'
       ],
       ytVideosName: 'YouTube Videos',
       ytVideosShort: 'YT Videos',
@@ -226,6 +234,7 @@
       pickerSearch: 'Search an application...',
       pickerEmpty: 'No matching application found.',
       pickerCount: '{n} selected',
+      clearSearchAria: 'Clear search',
       done: 'Done',
       close: 'Close',
       save: 'Save',
@@ -246,7 +255,7 @@
       resetMsg: 'All counters and local history will be reset to zero.',
       resetDone: 'Statistics reset',
       customTitle: 'Customization',
-      customThemes: 'MINIMALIST THEMES',
+      customThemes: 'REFINED THEMES',
       customLang: 'LANGUAGE',
       customVis: 'TARGETS & VISIBILITY',
       customVisNote: 'Hiding a built-in target also disables its manual blocking.',
@@ -257,10 +266,11 @@
       customResetToast: 'Display reset to defaults',
       themeActive: 'Active',
       themes: {
-        pure_light: 'Pure Light',
-        oled_dark: 'Charcoal',
-        e_ink_paper: 'E-Ink Paper',
-        minimal_slate: 'Minimal Slate'
+        pure_light: 'Pure Studio',
+        e_ink_paper: 'Editorial Paper',
+        oled_dark: 'OLED Charcoal',
+        minimal_slate: 'Nordic Slate',
+        deep_forest: 'Deep Forest'
       },
       statsKpi: {
         blocked: ['BLOCKED TODAY', 'BLOCKED 7 DAYS'],
@@ -279,6 +289,11 @@
       statsAll: 'All',
       statsAvg: 'Avg.',
       statsAvg7d: '7d average: {v}',
+      statsChartAria: '7-day chart',
+      statsMetricsAria: 'Statistics metric',
+      statsFiltersAria: 'Filter by application',
+      statsOthersOne: '+1 more',
+      statsOthersMany: '+{n} more',
       statsTodayShort: 'Today',
       statsTodayFull: 'Today',
       statsAppPeriod: '{t} today / {w} 7d',
@@ -331,10 +346,9 @@
       toastAppAdded: '{app} added to blocker',
       toastAppRemoved: '{app} removed from blocker',
       toastTheme: 'Theme: {name}',
-      nerdTitle: 'Stats for nerds',
-      nerdSub: 'Local 7-day & 24h diagnostics',
-      nerdBadge: 'LOCAL',
+      nerdTitle: 'Detailed insights',
       nerdSecHourly: '24H DISTRIBUTION',
+      nerdChartAria: '24-hour distribution',
       nerdPeak: 'Peak: {p}',
       nerdTotal: 'Total: {t}',
       nerdSelectedHour: 'Selected {h}: {v}',
@@ -343,26 +357,82 @@
       nerdSecMetrics: 'ADVANCED METRICS',
       nerdScrollSpeed: 'SCROLL SPEED (/MIN)',
       nerdImpulsivity: 'IMPULSIVITY INDEX',
-      nerdBursts: 'Rapid bursts (<=5m): {n}',
+      nerdBursts: 'Rapid bursts (< 5 min): {n}',
       nerdPeakShare: 'Peak share: {p}%',
-      nerdWdWe: 'Weekday vs weekend (daily avg)',
-      nerdWdWeRatio: 'WE/WD: {r}',
+      nerdWdWe: 'Weekday vs weekend',
+      nerdWdWeRatio: 'WE {r}x',
       nerdWeekday: 'WEEKDAY',
       nerdWeekend: 'WEEKEND',
       nerdSecInsights: 'CROSS-DATA & INSIGHTS',
       nerdProtected: 'ESTIMATED PROTECTED TIME (7D)',
-      nerdProtectedBasis: 'Conservative basis: 3 min per prevented block.',
+      nerdProtectedBasis: 'Estimate: 3 min saved per block.',
       nerdTimeShare: 'Time share by target',
       nerdTransfers: 'Observed usage transfers',
-      nerdTransferRow: 'High: {h} / Low: {l} (lift: {x})'
+      nerdTransferRow: 'High: {h} / Low: {l} ({x}x)'
     }
   };
 
   var THEME_META = [
-    { id: 'pure_light', bg: '#FFFFFF', ink: '#000000' },
-    { id: 'oled_dark', bg: '#161616', ink: '#EAEAEA' },
-    { id: 'e_ink_paper', bg: '#F4F1EA', ink: '#1F1D1A' },
-    { id: 'minimal_slate', bg: '#1B1F24', ink: '#E6EAF0' }
+    {
+      id: 'pure_light',
+      bg: '#F5F5F3',
+      surface: '#FFFFFF',
+      border: '#D4D4CE',
+      ink: '#111111',
+      muted: '#555550',
+      primary: '#111111',
+      onPrimary: '#FFFFFF',
+      barSecondary: '#555550',
+      barMuted: '#DCDCD6'
+    },
+    {
+      id: 'e_ink_paper',
+      bg: '#EFE9DD',
+      surface: '#FAF7F0',
+      border: '#D4C9B5',
+      ink: '#1E1B18',
+      muted: '#5C5347',
+      primary: '#8C3B2B',
+      onPrimary: '#FAF7F0',
+      barSecondary: '#5C5347',
+      barMuted: '#D8CEBC'
+    },
+    {
+      id: 'oled_dark',
+      bg: '#000000',
+      surface: '#121214',
+      border: '#26262A',
+      ink: '#F2F2F5',
+      muted: '#9D9DA6',
+      primary: '#F4F4F6',
+      onPrimary: '#0A0A0C',
+      barSecondary: '#9D9DA6',
+      barMuted: '#26262A'
+    },
+    {
+      id: 'minimal_slate',
+      bg: '#10161E',
+      surface: '#19222E',
+      border: '#2B394B',
+      ink: '#EBF0F6',
+      muted: '#9AA9BC',
+      primary: '#8FB8DE',
+      onPrimary: '#0C141D',
+      barSecondary: '#6B89A8',
+      barMuted: '#283546'
+    },
+    {
+      id: 'deep_forest',
+      bg: '#0E1411',
+      surface: '#161F1B',
+      border: '#27372E',
+      ink: '#ECF1ED',
+      muted: '#9AB0A2',
+      primary: '#8BB89C',
+      onPrimary: '#0B130F',
+      barSecondary: '#668A74',
+      barMuted: '#25342C'
+    }
   ];
 
   var SPECIAL_TARGETS = [
@@ -994,6 +1064,11 @@
       settingsBtn.setAttribute('title', tr('settingsAria'));
     }
 
+    var tabList = root.querySelector('.app-tabs');
+    if (tabList) {
+      tabList.setAttribute('aria-label', tr('tabsAria'));
+    }
+
     var tabLabels = tr('tabs');
     var tabBtns = root.querySelectorAll('[data-sim-tab]');
     for (var i = 0; i < tabBtns.length; i++) {
@@ -1201,8 +1276,8 @@
   function renderStatsSvg(metric, filter, selectedDay, eligible) {
     var plotLeft = 26;
     var plotRight = 274;
-    var plotTop = 12;
-    var plotBottom = 112;
+    var plotTop = 18;
+    var plotBottom = 116;
     var plotHeight = plotBottom - plotTop;
     var slotWidth = (plotRight - plotLeft) / 7;
     var i;
@@ -1241,8 +1316,15 @@
     if (niceMax < maxVal) niceMax = maxVal;
     if (niceMax === 0) niceMax = 5;
 
+    var avgVal = 0;
+    if (!isGroupedScrolls) {
+      var sumSeries = 0;
+      for (i = 0; i < 7; i++) sumSeries += daySeries[i];
+      avgVal = sumSeries / 7;
+    }
+
     var parts = [];
-    parts.push('<svg class="stats-svg" viewBox="0 0 280 122" role="img" aria-label="Graphique 7 jours">');
+    parts.push('<svg class="stats-svg" viewBox="0 0 280 126" role="img" aria-label="' + escapeHtml(tr('statsChartAria')) + '">');
     parts.push(
       '<defs>' +
       '<pattern id="sim-yt-hatch" width="5" height="5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">' +
@@ -1251,6 +1333,13 @@
       '</pattern>' +
       '</defs>'
     );
+
+    if (!isGroupedScrolls && avgVal > 0) {
+      parts.push(
+        '<line x1="214" y1="7" x2="228" y2="7" stroke="var(--ph-muted)" stroke-width="1.2" stroke-dasharray="3 2"></line>' +
+        '<text x="274" y="10" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="var(--ph-muted)">' + escapeHtml(tr('statsAvg')) + '</text>'
+      );
+    }
 
     parts.push(
       '<line x1="' + plotLeft + '" y1="' + plotTop + '" x2="' + plotRight + '" y2="' + plotTop + '" stroke="var(--ph-outline-variant)" stroke-width="1"></line>'
@@ -1264,13 +1353,6 @@
     parts.push(
       '<text x="' + (plotLeft - 4) + '" y="' + plotBottom + '" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="var(--ph-muted)">0</text>'
     );
-
-    var avgVal = 0;
-    if (!isGroupedScrolls) {
-      var sumSeries = 0;
-      for (i = 0; i < 7; i++) sumSeries += daySeries[i];
-      avgVal = sumSeries / 7;
-    }
 
     for (i = 0; i < 7; i++) {
       var x0 = plotLeft + i * slotWidth;
@@ -1331,7 +1413,7 @@
       }
 
       parts.push(
-        '<rect x="' + x0.toFixed(1) + '" y="0" width="' + slotWidth.toFixed(1) + '" height="120" fill="transparent" cursor="pointer" data-stats-day="' + i + '"></rect>'
+        '<rect x="' + x0.toFixed(1) + '" y="0" width="' + slotWidth.toFixed(1) + '" height="126" fill="transparent" cursor="pointer" data-stats-day="' + i + '"></rect>'
       );
     }
 
@@ -1339,9 +1421,6 @@
       var avgY = plotBottom - (avgVal / niceMax) * plotHeight;
       parts.push(
         '<line x1="' + plotLeft + '" y1="' + avgY.toFixed(1) + '" x2="' + plotRight + '" y2="' + avgY.toFixed(1) + '" stroke="var(--ph-muted)" stroke-width="1.2" stroke-dasharray="3 3"></line>'
-      );
-      parts.push(
-        '<text x="' + (plotRight - 2) + '" y="' + Math.max(plotTop + 8, avgY - 4).toFixed(1) + '" text-anchor="end" font-size="8" font-family="JetBrains Mono, monospace" fill="var(--ph-muted)">' + escapeHtml(tr('statsAvg')) + '</text>'
       );
     }
 
@@ -1420,13 +1499,23 @@
 
     if (filter === 'all') {
       var daySum = 0;
-      var breakdownParts = [];
+      var positiveEntries = [];
       for (var e = 0; e < eligible.length; e++) {
         var v = getTargetDayValue(eligible[e], metric, selectedDay);
         daySum += v;
-        if (v > 0 && breakdownParts.length < 3) {
-          breakdownParts.push(getTargetShortName(eligible[e]) + ' ' + formatCompactMetric(metric, v));
+        if (v > 0) {
+          positiveEntries.push({ name: getTargetShortName(eligible[e]), val: v });
         }
+      }
+      positiveEntries.sort(function (a, b) {
+        return b.val - a.val;
+      });
+      var breakdownParts = positiveEntries.slice(0, 3).map(function (entry) {
+        return entry.name + ' ' + formatCompactMetric(metric, entry.val);
+      });
+      if (positiveEntries.length > 3) {
+        var extraCount = positiveEntries.length - 3;
+        breakdownParts.push(extraCount === 1 ? tr('statsOthersOne') : tr('statsOthersMany', { n: extraCount }));
       }
       detailText =
         dayTitle +
@@ -1457,7 +1546,7 @@
         if (metric === 'time') avgAll += ' min';
         legendHtml =
           '<div class="stats-legend">' +
-          '<span class="stats-legend-item">' + escapeHtml(tr('statsAvg7d', { v: avgAll })) + '</span>' +
+          '<span class="stats-legend-item"><span class="stats-legend-dash" aria-hidden="true"></span>' + escapeHtml(tr('statsAvg7d', { v: avgAll })) + '</span>' +
           '</div>';
       }
     } else {
@@ -1476,7 +1565,7 @@
         formatMetricValue(metric, singleDayVal);
       legendHtml =
         '<div class="stats-legend">' +
-        '<span class="stats-legend-item">' + escapeHtml(tr('statsAvg7d', { v: avgStr })) + '</span>' +
+        '<span class="stats-legend-item"><span class="stats-legend-dash" aria-hidden="true"></span>' + escapeHtml(tr('statsAvg7d', { v: avgStr })) + '</span>' +
         '</div>';
     }
 
@@ -1523,12 +1612,12 @@
       '</div>' +
       '<div class="app-section-label">' + escapeHtml(tr('statsSec7d')) + '</div>' +
       '<div class="stats-chart-card">' +
-      '<div class="stats-metric-tabs" role="group">' +
+      '<div class="stats-metric-tabs" role="group" aria-label="' + escapeHtml(tr('statsMetricsAria')) + '">' +
       '<button type="button" class="stats-metric-btn' + (metric === 'blocked' ? ' is-active' : '') + '" data-stats-metric="blocked">' + escapeHtml(metricLabels.blocked) + '</button>' +
       '<button type="button" class="stats-metric-btn' + (metric === 'time' ? ' is-active' : '') + '" data-stats-metric="time">' + escapeHtml(metricLabels.time) + '</button>' +
       '<button type="button" class="stats-metric-btn' + (metric === 'scrolls' ? ' is-active' : '') + '" data-stats-metric="scrolls">' + escapeHtml(metricLabels.scrolls) + '</button>' +
       '</div>' +
-      '<div class="stats-filter-row" role="group">' + filterChipsHtml + '</div>' +
+      '<div class="stats-filter-row" role="group" aria-label="' + escapeHtml(tr('statsFiltersAria')) + '">' + filterChipsHtml + '</div>' +
       '<div class="stats-chart-wrap">' + renderStatsSvg(metric, filter, selectedDay, eligible) + '</div>' +
       '<div class="stats-day-row">' + dayButtonsHtml + '</div>' +
       '<div class="stats-day-detail">' + escapeHtml(detailText) + '</div>' +
@@ -1814,7 +1903,7 @@
         '<div class="sim-modal-body">' +
         '<div class="sim-search-wrap">' +
         '<input type="text" class="sim-search-input" id="sim-picker-search" value="' + escapeHtml(m.query || '') + '" placeholder="' + escapeHtml(tr('pickerSearch')) + '" autocomplete="off">' +
-        (m.query ? '<button type="button" class="sim-search-clear" data-picker-clear="1" aria-label="Effacer">X</button>' : '') +
+        (m.query ? '<button type="button" class="sim-search-clear" data-picker-clear="1" aria-label="' + escapeHtml(tr('clearSearchAria')) + '">' + svgIcon('close', 12) + '</button>' : '') +
         '</div>' +
         '<div class="sim-picker-list">' + listHtml + '</div>' +
         '</div>' +
@@ -2025,14 +2114,32 @@
       var sel = state.theme === th.id;
       return (
         '<button type="button" class="sim-theme-card' + (sel ? ' is-selected' : '') + '" data-select-theme="' + th.id + '">' +
-        '<div class="sim-theme-top">' +
-        '<span class="sim-theme-swatch" aria-hidden="true">' +
-        '<span style="background:' + th.bg + ';"></span>' +
-        '<span style="background:' + th.ink + ';"></span>' +
+        '<div class="sim-theme-preview" style="background:' + th.bg + ';border-color:' + th.border + ';" aria-hidden="true">' +
+        '<div class="sim-theme-prev-top">' +
+        '<span class="sim-theme-prev-title" style="background:' + th.ink + ';"></span>' +
+        '<span class="sim-theme-prev-pill" style="background:' + th.primary + ';"></span>' +
+        '</div>' +
+        '<div class="sim-theme-prev-card" style="background:' + th.surface + ';border-color:' + th.border + ';">' +
+        '<div class="sim-theme-prev-lines">' +
+        '<span class="sim-theme-prev-line" style="background:' + th.ink + ';width:34px;"></span>' +
+        '<span class="sim-theme-prev-line is-sub" style="background:' + th.muted + ';width:22px;"></span>' +
+        '</div>' +
+        '<span class="sim-theme-prev-switch" style="background:' + th.primary + ';">' +
+        '<span class="sim-theme-prev-thumb" style="background:' + th.onPrimary + ';"></span>' +
         '</span>' +
+        '</div>' +
+        '<div class="sim-theme-prev-bars">' +
+        '<span style="height:40%;background:' + th.barMuted + ';"></span>' +
+        '<span style="height:72%;background:' + th.barSecondary + ';"></span>' +
+        '<span style="height:52%;background:' + th.barSecondary + ';"></span>' +
+        '<span style="height:100%;background:' + th.primary + ';"></span>' +
+        '<span style="height:65%;background:' + th.barSecondary + ';"></span>' +
+        '</div>' +
+        '</div>' +
+        '<div class="sim-theme-meta">' +
+        '<span class="sim-theme-name">' + escapeHtml(themeNames[th.id]) + '</span>' +
         (sel ? '<span class="sim-theme-badge">' + escapeHtml(tr('themeActive')) + '</span>' : '') +
         '</div>' +
-        '<div class="sim-theme-name">' + escapeHtml(themeNames[th.id]) + '</div>' +
         '</button>'
       );
     }).join('');
@@ -2110,8 +2217,8 @@
     var metric = state.nerd.metric;
     var values = HOURLY_BASE[metric] || HOURLY_BASE.blocked;
     var total = 0;
-    var maxVal = 1;
-    var peakHour = 17;
+    var maxVal = 0;
+    var peakHour = -1;
     var i;
     for (i = 0; i < 24; i++) {
       var v = state.stats.resetZero ? 0 : values[i];
@@ -2122,18 +2229,21 @@
       }
     }
 
+    var scaleMax = Math.max(1, maxVal);
     var selHour = state.nerd.selectedHour;
-    var peakStr = (peakHour < 10 ? '0' : '') + peakHour + (state.lang === 'fr' ? 'h-' : ':00-') + ((peakHour + 1) % 24 < 10 ? '0' : '') + ((peakHour + 1) % 24) + (state.lang === 'fr' ? 'h' : ':00');
+    var peakStr = peakHour === -1
+      ? '-'
+      : (peakHour < 10 ? '0' : '') + peakHour + (state.lang === 'fr' ? 'h-' : ':00-') + ((peakHour + 1) % 24 < 10 ? '0' : '') + ((peakHour + 1) % 24) + (state.lang === 'fr' ? 'h' : ':00');
 
     var svgBars = [];
-    svgBars.push('<svg class="stats-svg" viewBox="0 0 264 74" role="img" aria-label="Histogramme 24h">');
+    svgBars.push('<svg class="stats-svg" viewBox="0 0 264 74" role="img" aria-label="' + escapeHtml(tr('nerdChartAria')) + '">');
     svgBars.push('<line x1="0" y1="68" x2="264" y2="68" stroke="var(--ph-outline-variant)" stroke-width="1"></line>');
     var slot = 264 / 24;
     for (i = 0; i < 24; i++) {
       var hv = state.stats.resetZero ? 0 : values[i];
       var x = i * slot + 1.5;
       var bw = slot - 3;
-      var bh = hv > 0 ? Math.max(4, (hv / maxVal) * 56) : 2;
+      var bh = hv > 0 ? Math.max(4, (hv / scaleMax) * 56) : 2;
       var isSel = i === selHour;
       var isPeak = i === peakHour && hv > 0;
       var fill = hv === 0 ? 'var(--ph-bar-muted)' : (isSel || isPeak ? 'var(--ph-ink)' : 'var(--ph-muted)');
@@ -2154,9 +2264,10 @@
     var heatCells = '';
     for (i = 0; i < 24; i++) {
       var hVal = state.stats.resetZero ? 0 : values[i];
-      var alpha = hVal > 0 ? (0.14 + 0.86 * (hVal / maxVal)).toFixed(2) : '0';
+      var alpha = hVal > 0 ? (0.14 + 0.86 * (hVal / scaleMax)).toFixed(2) : '0';
+      var hourAria = state.lang === 'fr' ? i + 'h' : (i < 10 ? '0' : '') + i + ':00';
       heatCells +=
-        '<button type="button" class="nerd-heat-cell' + (i === selHour ? ' is-selected' : '') + '" data-nerd-hour="' + i + '" aria-label="' + i + 'h">' +
+        '<button type="button" class="nerd-heat-cell' + (i === selHour ? ' is-selected' : '') + '" data-nerd-hour="' + i + '" aria-label="' + hourAria + '">' +
         (hVal > 0 ? '<span class="nerd-heat-fill" style="opacity:' + alpha + ';"></span>' : '') +
         '</button>';
     }
@@ -2199,17 +2310,20 @@
 
     var subApp = getSelectedAppTargets()[0] || getSpecialTarget('yt_videos');
     var metricLabels = tr('statsMetrics');
+    var scrollSpeedText = state.stats.resetZero ? '-' : (state.lang === 'fr' ? '1,8 / min' : '1.8 / min');
+    var ratioVal = state.lang === 'fr' ? '1,35' : '1.35';
+    var transferLift = state.lang === 'fr' ? '2,00' : '2.00';
+    var transfersHtml = (state.stats.resetZero || totalTime7d === 0)
+      ? '<div style="font-size:0.65rem;color:var(--ph-muted);margin-top:4px;">' + escapeHtml(tr('statsNoData')) + '</div>'
+      : '<div class="nerd-transfer-box">' +
+        '<div class="nerd-transfer-title">Insta Reels -&gt; ' + escapeHtml(getTargetName(subApp)) + '</div>' +
+        '<div class="nerd-transfer-meta">' + escapeHtml(tr('nerdTransferRow', { h: '22m', l: '11m', x: transferLift })) + '</div>' +
+        '</div>';
 
     return (
       '<div class="sim-overlay-bar">' +
       '<div class="sim-overlay-bar-left">' +
-      '<div>' +
-      '<div style="display:flex;align-items:center;gap:6px;">' +
       '<span class="sim-overlay-title">' + escapeHtml(tr('nerdTitle')) + '</span>' +
-      '<span class="nerd-badge">' + escapeHtml(tr('nerdBadge')) + '</span>' +
-      '</div>' +
-      '<div class="sim-overlay-sub">' + escapeHtml(tr('nerdSub')) + '</div>' +
-      '</div>' +
       '</div>' +
       '<button type="button" class="app-icon-btn" data-close-overlay="1" aria-label="' + escapeHtml(tr('close')) + '">' +
       svgIcon('close', 14) +
@@ -2218,7 +2332,7 @@
       '<div class="sim-overlay-body">' +
       '<div class="app-section-label">' + escapeHtml(tr('nerdSecHourly')) + '</div>' +
       '<div class="nerd-card nerd-card--strong">' +
-      '<div class="stats-metric-tabs" role="group">' +
+      '<div class="stats-metric-tabs" role="group" aria-label="' + escapeHtml(tr('statsMetricsAria')) + '">' +
       '<button type="button" class="stats-metric-btn' + (metric === 'blocked' ? ' is-active' : '') + '" data-nerd-metric="blocked">' + escapeHtml(metricLabels.blocked) + '</button>' +
       '<button type="button" class="stats-metric-btn' + (metric === 'time' ? ' is-active' : '') + '" data-nerd-metric="time">' + escapeHtml(metricLabels.time) + '</button>' +
       '<button type="button" class="stats-metric-btn' + (metric === 'scrolls' ? ' is-active' : '') + '" data-nerd-metric="scrolls">' + escapeHtml(metricLabels.scrolls) + '</button>' +
@@ -2240,10 +2354,10 @@
       '<div class="nerd-two-col">' +
       '<div class="nerd-card">' +
       '<div class="nerd-metric-title">' + escapeHtml(tr('nerdScrollSpeed')) + '</div>' +
-      '<div class="nerd-metric-big">' + (state.stats.resetZero ? '-' : '1.8/m') + '</div>' +
-      '<div class="nerd-mini-line"><span>Insta</span><strong>' + (state.stats.resetZero ? '-' : '2.1') + '</strong></div>' +
-      '<div class="nerd-mini-line"><span>' + escapeHtml(tr('ytShortsShort')) + '</span><strong>' + (state.stats.resetZero ? '-' : '1.6') + '</strong></div>' +
-      '<div class="nerd-mini-line"><span>TikTok</span><strong>' + (state.stats.resetZero ? '-' : '1.9') + '</strong></div>' +
+      '<div class="nerd-metric-big">' + escapeHtml(scrollSpeedText) + '</div>' +
+      '<div class="nerd-mini-line"><span>Insta</span><strong>' + (state.stats.resetZero ? '-' : (state.lang === 'fr' ? '2,1' : '2.1')) + '</strong></div>' +
+      '<div class="nerd-mini-line"><span>' + escapeHtml(tr('ytShortsShort')) + '</span><strong>' + (state.stats.resetZero ? '-' : (state.lang === 'fr' ? '1,6' : '1.6')) + '</strong></div>' +
+      '<div class="nerd-mini-line"><span>TikTok</span><strong>' + (state.stats.resetZero ? '-' : (state.lang === 'fr' ? '1,9' : '1.9')) + '</strong></div>' +
       '</div>' +
       '<div class="nerd-card">' +
       '<div class="nerd-metric-title">' + escapeHtml(tr('nerdImpulsivity')) + '</div>' +
@@ -2254,18 +2368,18 @@
       '</div>' +
       '<div class="nerd-card">' +
       '<div class="nerd-row-between" style="margin-bottom:6px;">' +
-      '<span style="font-size:0.72rem;font-weight:600;">' + escapeHtml(tr('nerdWdWe')) + '</span>' +
-      '<span class="nerd-mono" style="font-size:0.625rem;color:var(--ph-muted);">' + escapeHtml(tr('nerdWdWeRatio', { r: state.stats.resetZero ? '-' : '1.35x' })) + '</span>' +
+      '<span class="nerd-wdwe-title">' + escapeHtml(tr('nerdWdWe')) + '</span>' +
+      '<span class="nerd-wdwe-ratio">' + escapeHtml(state.stats.resetZero ? '-' : tr('nerdWdWeRatio', { r: ratioVal })) + '</span>' +
       '</div>' +
       '<div class="nerd-two-col" style="margin-bottom:0;">' +
       '<div>' +
       '<div class="nerd-metric-title">' + escapeHtml(tr('nerdWeekday')) + '</div>' +
-      '<div class="nerd-mini-line"><span>' + escapeHtml(metricLabels.blocked) + '</span><strong>' + (state.stats.resetZero ? '0' : '15.2') + '</strong></div>' +
+      '<div class="nerd-mini-line"><span>' + escapeHtml(metricLabels.blocked) + '</span><strong>' + (state.stats.resetZero ? '0' : (state.lang === 'fr' ? '15,2' : '15.2')) + '</strong></div>' +
       '<div class="nerd-mini-line"><span>' + escapeHtml(metricLabels.time) + '</span><strong>' + (state.stats.resetZero ? '0m' : '48m') + '</strong></div>' +
       '</div>' +
       '<div>' +
       '<div class="nerd-metric-title">' + escapeHtml(tr('nerdWeekend')) + '</div>' +
-      '<div class="nerd-mini-line"><span>' + escapeHtml(metricLabels.blocked) + '</span><strong>' + (state.stats.resetZero ? '0' : '19.5') + '</strong></div>' +
+      '<div class="nerd-mini-line"><span>' + escapeHtml(metricLabels.blocked) + '</span><strong>' + (state.stats.resetZero ? '0' : (state.lang === 'fr' ? '19,5' : '19.5')) + '</strong></div>' +
       '<div class="nerd-mini-line"><span>' + escapeHtml(metricLabels.time) + '</span><strong>' + (state.stats.resetZero ? '0m' : '65m') + '</strong></div>' +
       '</div>' +
       '</div>' +
@@ -2282,10 +2396,7 @@
       '</div>' +
       '<div class="nerd-card">' +
       '<div style="font-size:0.72rem;font-weight:600;">' + escapeHtml(tr('nerdTransfers')) + '</div>' +
-      '<div class="nerd-transfer-box">' +
-      '<div class="nerd-transfer-title">Insta Reels -&gt; ' + escapeHtml(getTargetName(subApp)) + '</div>' +
-      '<div class="nerd-transfer-meta">' + escapeHtml(tr('nerdTransferRow', { h: '22m', l: '11m', x: '2.00x' })) + '</div>' +
-      '</div>' +
+      transfersHtml +
       '</div>' +
       '</div>'
     );
@@ -2339,8 +2450,6 @@
       var pEl = document.getElementById('sim-panel-' + pName);
       if (pEl) pEl.hidden = pName !== tabName;
     }
-
-    emitInteract('tab:' + tabName);
   }
 
   function openNerdStats() {
@@ -2617,6 +2726,7 @@
         state.stats.resetZero = true;
         state.stats.bonusByTarget = {};
         state.stats.lastBlockJustNow = false;
+        state.nerd.selectedHour = null;
         state.modal = null;
         renderAll();
         showToast(tr('resetDone'));
@@ -2802,7 +2912,6 @@
       if (metricBtn) {
         state.stats.metric = metricBtn.getAttribute('data-stats-metric');
         renderStatsPanel();
-        emitInteract('stats:metric');
         return;
       }
 
@@ -2810,7 +2919,6 @@
       if (filterBtn) {
         state.stats.filter = filterBtn.getAttribute('data-stats-filter');
         renderStatsPanel();
-        emitInteract('stats:filter');
         return;
       }
 

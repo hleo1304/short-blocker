@@ -25,14 +25,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchColors
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,12 +47,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shortblocker.app.R
@@ -62,7 +66,9 @@ import com.shortblocker.app.data.BlockerPreferences
 import com.shortblocker.app.data.BlockerSectionId
 import com.shortblocker.app.data.MainTabId
 import com.shortblocker.app.data.TargetCardStatusKind
-import com.shortblocker.app.ui.theme.themePreviewColors
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
+import com.shortblocker.app.ui.theme.colorSchemeFor
+import com.shortblocker.app.ui.theme.themeTokensFor
 
 @Composable
 fun CustomizationScreen(
@@ -73,6 +79,7 @@ fun CustomizationScreen(
     specialTargetStatusKinds: Map<BlockTarget, TargetCardStatusKind>,
     orderedSelectedAppTargets: List<BlockTarget.GenericApp>,
     statsHiddenTargetKeys: Set<String>,
+    passiveStatsTracking: Boolean,
     blockerSectionOrder: List<BlockerSectionId>,
     mainTabOrder: List<MainTabId>,
     onSelectTheme: (AppThemeMode) -> Unit,
@@ -80,6 +87,7 @@ fun CustomizationScreen(
     onToggleSpecialTargetVisibility: (BlockTarget, Boolean) -> Unit,
     onOpenAppPicker: () -> Unit,
     onToggleStatsTargetVisibility: (BlockTarget, Boolean) -> Unit,
+    onTogglePassiveStatsTracking: (Boolean) -> Unit,
     onUpdateMainTabOrder: (List<MainTabId>) -> Unit,
     onUpdateBlockerSectionOrder: (List<BlockerSectionId>) -> Unit,
     onUpdateSpecialTargetOrder: (List<BlockTarget>) -> Unit,
@@ -91,7 +99,9 @@ fun CustomizationScreen(
     BackHandler(onBack = onClose)
 
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     var showResetConfirmDialog by remember { mutableStateOf(false) }
 
     val allActiveTargets = remember(orderedSpecialTargets, orderedSelectedAppTargets) {
@@ -101,7 +111,14 @@ fun CustomizationScreen(
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(colors.background)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Final)
+                    }
+                }
+            },
         color = colors.background
     ) {
         Column(
@@ -110,7 +127,7 @@ fun CustomizationScreen(
                 .systemBarsPadding()
         ) {
             CustomizationTopBar(onClose = onClose)
-            CustomizationDivider()
+            MonochromeDivider()
 
             Column(
                 modifier = Modifier
@@ -132,15 +149,17 @@ fun CustomizationScreen(
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
                         color = colors.surface,
-                        border = BorderStroke(1.dp, colors.outline)
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             orderedSpecialTargets.forEachIndexed { index, target ->
                                 val statusKind = specialTargetStatusKinds[target]
                                 val isForcedLock = BlockerPreferences.isForcedLockStatus(statusKind)
                                 val isVisible = isForcedLock || target.key !in hiddenSpecialTargetKeys
+                                val targetName = remember(target, configuration) { target.getDisplayName(context) }
+                                val targetCd = remember(target, configuration) { targetContentDescription(context, target) }
 
                                 Row(
                                     modifier = Modifier
@@ -155,14 +174,14 @@ fun CustomizationScreen(
                                     ) {
                                         MonochromeTargetIcon(
                                             target = target,
-                                            contentDescription = targetContentDescription(context, target),
+                                            contentDescription = targetCd,
                                             tintForVector = colors.onSurface,
                                             modifier = Modifier.size(22.dp)
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = target.getDisplayName(context),
+                                                text = targetName,
                                                 color = colors.onSurface,
                                                 fontSize = 14.sp,
                                                 lineHeight = 18.sp,
@@ -201,12 +220,12 @@ fun CustomizationScreen(
                                             }
                                         },
                                         enabled = !isForcedLock,
-                                        colors = themedSwitchColors()
+                                        colors = monochromeSwitchColors()
                                     )
                                 }
 
                                 if (index < orderedSpecialTargets.lastIndex) {
-                                    CustomizationDivider(
+                                    MonochromeDivider(
                                         modifier = Modifier.padding(horizontal = 14.dp)
                                     )
                                 }
@@ -217,12 +236,12 @@ fun CustomizationScreen(
                     Button(
                         onClick = onOpenAppPicker,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
+                            containerColor = colors.surface,
                             contentColor = colors.onSurface
                         ),
-                        border = BorderStroke(1.dp, colors.outline),
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         elevation = null
                     ) {
@@ -259,11 +278,52 @@ fun CustomizationScreen(
                     )
                 }
 
-                // 4. Stats Charts Customization
+                // 4. Stats Charts & Tracking Customization
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CustomizationSectionHeader(
                         title = stringResource(R.string.custom_section_stats)
                     )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
+                        color = colors.surface,
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.custom_passive_tracking_title),
+                                    color = colors.onSurface,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.custom_passive_tracking_subtitle),
+                                    color = colors.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            Switch(
+                                checked = passiveStatsTracking,
+                                onCheckedChange = onTogglePassiveStatsTracking,
+                                colors = monochromeSwitchColors()
+                            )
+                        }
+                    }
+
                     Text(
                         text = stringResource(R.string.custom_stats_hint),
                         color = colors.onSurfaceVariant,
@@ -272,13 +332,15 @@ fun CustomizationScreen(
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
                         color = colors.surface,
-                        border = BorderStroke(1.dp, colors.outline)
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             allActiveTargets.forEachIndexed { index, target ->
                                 val visibleInStats = target.key !in statsHiddenTargetKeys
+                                val targetName = remember(target, configuration) { target.getDisplayName(context) }
+                                val targetCd = remember(target, configuration) { targetContentDescription(context, target) }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -292,13 +354,13 @@ fun CustomizationScreen(
                                     ) {
                                         MonochromeTargetIcon(
                                             target = target,
-                                            contentDescription = targetContentDescription(context, target),
+                                            contentDescription = targetCd,
                                             tintForVector = colors.onSurface,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Text(
-                                            text = target.getDisplayName(context),
+                                            text = targetName,
                                             color = colors.onSurface,
                                             fontSize = 14.sp,
                                             lineHeight = 18.sp,
@@ -313,11 +375,11 @@ fun CustomizationScreen(
                                         onCheckedChange = { checked ->
                                             onToggleStatsTargetVisibility(target, checked)
                                         },
-                                        colors = themedSwitchColors()
+                                        colors = monochromeSwitchColors()
                                     )
                                 }
                                 if (index < allActiveTargets.lastIndex) {
-                                    CustomizationDivider(
+                                    MonochromeDivider(
                                         modifier = Modifier.padding(horizontal = 14.dp)
                                     )
                                 }
@@ -364,11 +426,12 @@ fun CustomizationScreen(
                     ReorderableListCard(
                         title = stringResource(R.string.custom_order_special_targets),
                         items = orderedSpecialTargets,
-                        labelFor = { target -> target.getDisplayName(context) },
+                        labelFor = { target -> remember(target, configuration) { target.getDisplayName(context) } },
                         leadingIcon = { target ->
+                            val cd = remember(target, configuration) { targetContentDescription(context, target) }
                             MonochromeTargetIcon(
                                 target = target,
-                                contentDescription = targetContentDescription(context, target),
+                                contentDescription = cd,
                                 tintForVector = colors.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -382,11 +445,12 @@ fun CustomizationScreen(
                         ReorderableListCard(
                             title = stringResource(R.string.custom_order_app_cards),
                             items = orderedSelectedAppTargets,
-                            labelFor = { target -> target.getDisplayName(context) },
+                            labelFor = { target -> remember(target, configuration) { target.getDisplayName(context) } },
                             leadingIcon = { target ->
+                                val cd = remember(target, configuration) { targetContentDescription(context, target) }
                                 MonochromeTargetIcon(
                                     target = target,
-                                    contentDescription = targetContentDescription(context, target),
+                                    contentDescription = cd,
                                     tintForVector = colors.onSurface,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -427,18 +491,18 @@ fun CustomizationScreen(
 
                 // Reset Display Customization
                 Spacer(modifier = Modifier.height(4.dp))
-                Button(
-                    onClick = { showResetConfirmDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = colors.onSurface
-                    ),
-                    border = BorderStroke(1.dp, colors.outline),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    elevation = null
-                ) {
+                    Button(
+                        onClick = { showResetConfirmDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.surface,
+                            contentColor = colors.onSurface
+                        ),
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        elevation = null
+                    ) {
                     Text(
                         text = stringResource(R.string.custom_reset_button),
                         fontSize = 13.sp,
@@ -562,12 +626,7 @@ private fun ThemePickerGrid(
     currentTheme: AppThemeMode,
     onSelectTheme: (AppThemeMode) -> Unit
 ) {
-    val rows = remember {
-        listOf(
-            listOf(AppThemeMode.PURE_LIGHT, AppThemeMode.OLED_DARK),
-            listOf(AppThemeMode.E_INK_PAPER, AppThemeMode.MINIMAL_SLATE)
-        )
-    }
+    val rows = remember { AppThemeMode.entries.chunked(2) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { rowModes ->
             Row(
@@ -582,6 +641,9 @@ private fun ThemePickerGrid(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                if (rowModes.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -595,39 +657,47 @@ private fun ThemePreviewCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val (swatchBg, swatchInk) = themePreviewColors(mode)
+    val tokens = LocalShortBlockerThemeTokens.current
     val label = when (mode) {
         AppThemeMode.PURE_LIGHT -> stringResource(R.string.custom_theme_pure_light)
-        AppThemeMode.OLED_DARK -> stringResource(R.string.custom_theme_oled_dark)
         AppThemeMode.E_INK_PAPER -> stringResource(R.string.custom_theme_e_ink_paper)
+        AppThemeMode.OLED_DARK -> stringResource(R.string.custom_theme_oled_dark)
         AppThemeMode.MINIMAL_SLATE -> stringResource(R.string.custom_theme_minimal_slate)
+        AppThemeMode.DEEP_FOREST -> stringResource(R.string.custom_theme_deep_forest)
     }
 
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) colors.surfaceVariant else colors.surface,
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
         border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) colors.primary else colors.outlineVariant
+            width = if (selected) 2.dp else tokens.cardBorderWidth,
+            color = if (selected) colors.primary else tokens.cardBorderColor
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
+            ThemeMiniUiPreview(mode = mode)
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                DualToneSwatch(
-                    backgroundColor = swatchBg,
-                    inkColor = swatchInk,
-                    borderColor = colors.outline
+                Text(
+                    text = label,
+                    color = colors.onSurface,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 if (selected) {
                     Box(
@@ -639,46 +709,125 @@ private fun ThemePreviewCard(
                         Text(
                             text = stringResource(R.string.custom_theme_selected_badge),
                             color = colors.onPrimary,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
-
-            Text(
-                text = label,
-                color = colors.onSurface,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 @Composable
-private fun DualToneSwatch(
-    backgroundColor: Color,
-    inkColor: Color,
-    borderColor: Color
-) {
-    Canvas(
+private fun ThemeMiniUiPreview(mode: AppThemeMode) {
+    val previewColors = remember(mode) { colorSchemeFor(mode) }
+    val previewTokens = remember(mode) { themeTokensFor(mode) }
+
+    Column(
         modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .border(1.dp, borderColor, CircleShape)
+            .fillMaxWidth()
+            .height(76.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(previewColors.background)
+            .border(1.dp, previewTokens.cardBorderColor, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        drawRect(color = backgroundColor)
-        drawRect(
-            color = inkColor,
-            topLeft = Offset(size.width / 2f, 0f),
-            size = Size(size.width / 2f, size.height)
-        )
+        // Mini top header & active tab pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(previewColors.onBackground)
+            )
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(previewColors.primary)
+            )
+        }
+
+        // Mini detached card with text lines & active switch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(previewColors.surface)
+                .border(0.75.dp, previewTokens.cardBorderColor, RoundedCornerShape(6.dp))
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(previewColors.onSurface)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(previewColors.onSurfaceVariant.copy(alpha = 0.55f))
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(20.dp)
+                    .height(11.dp)
+                    .clip(CircleShape)
+                    .background(previewColors.primary)
+                    .padding(1.5.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(previewColors.onPrimary)
+                )
+            }
+        }
+
+        // Mini 5-bar stats chart
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            val heights = listOf(0.4f, 0.72f, 0.52f, 1f, 0.65f)
+            heights.forEachIndexed { idx, frac ->
+                val barColor = when (idx) {
+                    0 -> previewTokens.chartTrackColor
+                    3 -> previewTokens.chartBarColor
+                    else -> previewTokens.chartBarSecondaryColor
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height((14f * frac).dp)
+                        .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                        .background(barColor)
+                )
+            }
+        }
     }
 }
 
@@ -699,33 +848,36 @@ private fun LanguageSegmentedToggle(
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outline)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            options.forEach { (code, label) ->
-                val selected = currentLanguage.equals(code, ignoreCase = true)
-                Surface(
-                    onClick = { onSelectLanguage(code) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (selected) colors.primary else Color.Transparent
-                ) {
-                    Box(
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEach { (code, label) ->
+                    val selected = currentLanguage.equals(code, ignoreCase = true)
+                    Surface(
+                        onClick = { onSelectLanguage(code) },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) colors.primary else Color.Transparent
                     ) {
-                        Text(
-                            text = label,
-                            color = if (selected) colors.onPrimary else colors.onSurface,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) colors.onPrimary else colors.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -742,14 +894,15 @@ private fun <T> ReorderableListCard(
     onMove: (fromIndex: Int, toIndex: Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     val moveUpCd = stringResource(R.string.custom_move_up_cd)
     val moveDownCd = stringResource(R.string.custom_move_down_cd)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline)
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -763,7 +916,7 @@ private fun <T> ReorderableListCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
-            CustomizationDivider()
+            MonochromeDivider()
 
             items.forEachIndexed { index, item ->
                 val canMoveUp = index > 0
@@ -812,7 +965,7 @@ private fun <T> ReorderableListCard(
                 }
 
                 if (index < items.lastIndex) {
-                    CustomizationDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    MonochromeDivider(modifier = Modifier.padding(horizontal = 14.dp))
                 }
             }
         }
@@ -910,7 +1063,7 @@ private fun CustomizationSectionHeader(
 ) {
     Text(
         text = title,
-        color = MaterialTheme.colorScheme.onBackground,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
@@ -918,35 +1071,6 @@ private fun CustomizationSectionHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(top = 2.dp, start = 2.dp)
-    )
-}
-
-@Composable
-private fun CustomizationDivider(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant)
-    )
-}
-
-@Composable
-private fun themedSwitchColors(): SwitchColors {
-    val colors = MaterialTheme.colorScheme
-    return SwitchDefaults.colors(
-        checkedThumbColor = colors.onPrimary,
-        checkedTrackColor = colors.primary,
-        checkedBorderColor = colors.primary,
-        uncheckedThumbColor = colors.onSurface,
-        uncheckedTrackColor = Color.Transparent,
-        uncheckedBorderColor = colors.outline,
-        disabledCheckedThumbColor = colors.onPrimary,
-        disabledCheckedTrackColor = colors.primary.copy(alpha = 0.55f),
-        disabledCheckedBorderColor = colors.primary.copy(alpha = 0.55f),
-        disabledUncheckedThumbColor = colors.onSurfaceVariant.copy(alpha = 0.45f),
-        disabledUncheckedTrackColor = Color.Transparent,
-        disabledUncheckedBorderColor = colors.outlineVariant
     )
 }
 

@@ -9,7 +9,7 @@
   var GITHUB_RELEASES_LIST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases?per_page=30';
   var GITHUB_RELEASE_LATEST_API = 'https://api.github.com/repos/hleo1304/short-blocker/releases/latest';
   var FALLBACK_APK_URL = 'https://github.com/hleo1304/short-blocker/releases/latest/download/short-blocker.apk';
-  var RELEASE_CACHE_KEY = 'sb_release_cache_v5';
+  var RELEASE_CACHE_KEY = 'sb_release_cache_v6';
   var RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
   var FETCH_TIMEOUT_MS = 5000;
   const MIN_DISPLAY_DOWNLOADS = 25;
@@ -74,12 +74,24 @@
   function initNavigation() {
     var toggle = document.getElementById('nav-toggle');
     var menu = document.getElementById('nav-menu');
+    var header = document.querySelector('.site-header');
+    var backdrop = null;
+
+    if (toggle && menu && header && header.parentNode) {
+      backdrop = document.createElement('div');
+      backdrop.className = 'nav-backdrop';
+      backdrop.setAttribute('aria-hidden', 'true');
+      header.parentNode.insertBefore(backdrop, header.nextSibling);
+    }
 
     function setMenuOpen(open) {
       if (!toggle || !menu) {
         return;
       }
       menu.classList.toggle('is-open', open);
+      if (backdrop) {
+        backdrop.classList.toggle('is-open', open);
+      }
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       toggle.setAttribute('aria-label', open ? 'Fermer le menu' : 'Ouvrir le menu');
     }
@@ -89,6 +101,12 @@
         var isOpen = menu.classList.contains('is-open');
         setMenuOpen(!isOpen);
       });
+
+      if (backdrop) {
+        backdrop.addEventListener('click', function () {
+          setMenuOpen(false);
+        });
+      }
 
       menu.addEventListener('click', function (e) {
         if (e.target && e.target.closest('a')) {
@@ -108,6 +126,12 @@
           return;
         }
         if (!menu.contains(e.target) && !toggle.contains(e.target)) {
+          setMenuOpen(false);
+        }
+      });
+
+      window.addEventListener('resize', function () {
+        if (window.innerWidth > 920 && menu.classList.contains('is-open')) {
           setMenuOpen(false);
         }
       });
@@ -174,7 +198,6 @@
     var hero = document.getElementById('hero');
     var bgLayer = document.getElementById('hero-grid-bg');
     var canvas = document.getElementById('hero-flow-canvas');
-    var statusLabel = document.getElementById('hero-flow-status');
 
     if (!hero || !bgLayer || !canvas) {
       return;
@@ -188,8 +211,8 @@
     var width = 0;
     var height = 0;
     var dpr = 1;
-    var targetSpeed = 1.0;
-    var currentSpeed = 1.0;
+    var targetSpeed = 0.0;
+    var currentSpeed = 0.0;
     var rafId = null;
     var lastTimestamp = 0;
     var isHeroVisible = true;
@@ -356,11 +379,6 @@
     function setCalmState(isCalm) {
       targetSpeed = isCalm ? 0.0 : 1.0;
       hero.dataset.calmState = isCalm ? 'calm' : 'flow';
-      if (statusLabel) {
-        statusLabel.textContent = isCalm
-          ? 'Flux figé - calme actif'
-          : 'Flux actif - activez un bloqueur';
-      }
       if (prefersReducedMotion()) {
         drawFrame(0);
       } else {
@@ -415,54 +433,15 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Scroll Reveal & Animated Counters
+  // 3. Scroll Reveal
   // ---------------------------------------------------------------------------
-  function animateCounter(el, target, suffix) {
-    if (!el) {
-      return;
-    }
-    var safeSuffix = suffix || '';
-    if (prefersReducedMotion() || target === 0 || Number.isNaN(target)) {
-      el.textContent = formatFrenchInt(target) + safeSuffix;
-      return;
-    }
-
-    var duration = 850;
-    var startTime = null;
-
-    function step(now) {
-      if (startTime === null) {
-        startTime = now;
-      }
-      var progress = Math.min(1, (now - startTime) / duration);
-      var eased = 1 - Math.pow(1 - progress, 3);
-      var current = Math.round(target * eased);
-      el.textContent = formatFrenchInt(current) + safeSuffix;
-      if (progress < 1) {
-        window.requestAnimationFrame(step);
-      } else {
-        el.textContent = formatFrenchInt(target) + safeSuffix;
-      }
-    }
-
-    window.requestAnimationFrame(step);
-  }
-
   function initRevealAndCounters() {
     var revealEls = document.querySelectorAll('[data-reveal]');
-    var counterEls = document.querySelectorAll('[data-counter-target]');
     var reduced = prefersReducedMotion();
 
     if (reduced || typeof IntersectionObserver === 'undefined') {
       for (var i = 0; i < revealEls.length; i++) {
         revealEls[i].classList.add('is-visible');
-      }
-      for (var j = 0; j < counterEls.length; j++) {
-        var targetVal = parseFloat(counterEls[j].getAttribute('data-counter-target'));
-        var suffixVal = counterEls[j].getAttribute('data-counter-suffix') || '';
-        if (!Number.isNaN(targetVal)) {
-          counterEls[j].textContent = formatFrenchInt(targetVal) + suffixVal;
-        }
       }
       return;
     }
@@ -472,37 +451,13 @@
         if (!entries[i].isIntersecting) {
           continue;
         }
-        var el = entries[i].target;
-        var delay = parseInt(el.getAttribute('data-reveal-delay') || '0', 10);
-        if (delay > 0) {
-          el.style.transitionDelay = delay + 'ms';
-        }
-        el.classList.add('is-visible');
-        observer.unobserve(el);
+        entries[i].target.classList.add('is-visible');
+        observer.unobserve(entries[i].target);
       }
     }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
 
     for (var r = 0; r < revealEls.length; r++) {
       revealObserver.observe(revealEls[r]);
-    }
-
-    var counterObserver = new IntersectionObserver(function (entries, observer) {
-      for (var i = 0; i < entries.length; i++) {
-        if (!entries[i].isIntersecting) {
-          continue;
-        }
-        var el = entries[i].target;
-        var target = parseFloat(el.getAttribute('data-counter-target'));
-        var suffix = el.getAttribute('data-counter-suffix') || '';
-        if (!Number.isNaN(target)) {
-          animateCounter(el, target, suffix);
-        }
-        observer.unobserve(el);
-      }
-    }, { threshold: 0.3 });
-
-    for (var c = 0; c < counterEls.length; c++) {
-      counterObserver.observe(counterEls[c]);
     }
   }
 
@@ -745,14 +700,21 @@
     }
 
     var downloadChips = document.querySelectorAll('[data-release-downloads]');
+    var downloadWraps = document.querySelectorAll('[data-release-downloads-wrap]');
     var totalDownloads = Number(info.downloads) || 0;
     if (totalDownloads >= MIN_DISPLAY_DOWNLOADS) {
       var label = ' téléchargements';
+      for (var dw = 0; dw < downloadWraps.length; dw++) {
+        downloadWraps[dw].hidden = false;
+      }
       for (var d = 0; d < downloadChips.length; d++) {
         downloadChips[d].hidden = false;
-        animateCounter(downloadChips[d], totalDownloads, label);
+        downloadChips[d].textContent = formatFrenchInt(totalDownloads) + label;
       }
     } else {
+      for (var hw = 0; hw < downloadWraps.length; hw++) {
+        downloadWraps[hw].hidden = true;
+      }
       for (var h = 0; h < downloadChips.length; h++) {
         downloadChips[h].hidden = true;
       }
@@ -820,20 +782,21 @@
       return;
     }
 
-    fetchJsonWithTimeout(GITHUB_RELEASE_LATEST_API)
+    fetchJsonWithTimeout(GITHUB_RELEASES_LIST_API)
       .then(function (payload) {
-        var info = parseReleasePayload(payload);
+        var info = parseReleasesListPayload(payload);
         if (!info) {
-          throw new Error('Unusable latest release payload');
-        }
-        if (!info.apkUrl) {
-          info.apkUrl = FALLBACK_APK_URL;
+          throw new Error('Unusable releases list payload');
         }
         return info;
       })
       .catch(function () {
-        return fetchJsonWithTimeout(GITHUB_RELEASES_LIST_API).then(function (payload) {
-          return parseReleasesListPayload(payload);
+        return fetchJsonWithTimeout(GITHUB_RELEASE_LATEST_API).then(function (payload) {
+          var info = parseReleasePayload(payload);
+          if (info && !info.apkUrl) {
+            info.apkUrl = FALLBACK_APK_URL;
+          }
+          return info;
         });
       })
       .then(function (info) {

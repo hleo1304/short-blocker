@@ -10,15 +10,15 @@
     <string name="onboarding_welcome_title">Stay in control of short feeds</string>
     <string name="onboarding_welcome_subtitle">Short Blocker stops infinite scrolling without locking you out of the things you actually came for.</string>
     <string name="onboarding_welcome_blocked_title">Blocked targets</string>
-    <string name="onboarding_welcome_blocked_body">Instagram Reels, YouTube Shorts, TikTok, and selected mobile games.</string>
+    <string name="onboarding_welcome_blocked_body">Instagram Reels, YouTube Shorts, YouTube Videos (optional), TikTok, and any installed applications you choose.</string>
     <string name="onboarding_welcome_preserved_title">Preserved experience</string>
-    <string name="onboarding_welcome_preserved_body">Direct messages, subscriptions, feeds, search, and long-form videos keep working normally.</string>
-    <string name="onboarding_welcome_focus_title">Daily quotas and routines</string>
-    <string name="onboarding_welcome_focus_body">Set daily time allowances, automatic schedules, and Pomodoro focus locks per app.</string>
+    <string name="onboarding_welcome_preserved_body">Direct messages, feeds, subscriptions, search, and long-form videos stay accessible whenever you want.</string>
+    <string name="onboarding_welcome_focus_title">Daily quotas, routines &amp; Pomodoro</string>
+    <string name="onboarding_welcome_focus_body">Set daily time limits (even by day of the week), automatic schedules, and global Pomodoro focus sessions.</string>
 
     <string name="onboarding_disclosure_eyebrow">PRIVACY &amp; DISCLOSURE</string>
-    <string name="onboarding_disclosure_title">How AccessibilityService works</string>
-    <string name="onboarding_disclosure_subtitle">Short Blocker uses Android AccessibilityService solely to detect when a blocked short-video feed or selected game is open on screen.</string>
+    <string name="onboarding_disclosure_title">How the service works</string>
+    <string name="onboarding_disclosure_subtitle">Short Blocker uses Android\'s Accessibility service solely to detect when a blocked short-video feed or selected application is open on screen.</string>
     <string name="onboarding_disclosure_local_title">100% local in-memory processing</string>
     <string name="onboarding_disclosure_local_body">Screen state checks run strictly on your device in memory and are never stored or shared.</string>
     <string name="onboarding_disclosure_zero_data_title">Zero data collected or transmitted</string>
@@ -34,14 +34,14 @@
     <string name="onboarding_activation_status_active">Active</string>
 
     <string name="onboarding_step1_badge">STEP 1</string>
-    <string name="onboarding_step1_title">Allow restricted settings (Android 13+ / Samsung)</string>
-    <string name="onboarding_step1_body">To make the three-dots menu appear: first open Accessibility (Step 2), go to Installed apps, tap the greyed-out Short Blocker once, tap Close, and come back here. Then open App Details below: the three dots in the top-right corner will now be visible &gt; Allow restricted settings.</string>
-    <string name="onboarding_step1_button">Open App Details</string>
+    <string name="onboarding_step1_title">Enable Short Blocker service</string>
+    <string name="onboarding_step1_body">Open Android Accessibility Settings, find Short Blocker under Installed apps, and switch it on.</string>
+    <string name="onboarding_step1_button">Open Accessibility Settings</string>
 
-    <string name="onboarding_step2_badge">STEP 2</string>
-    <string name="onboarding_step2_title">Enable Short Blocker service</string>
-    <string name="onboarding_step2_body">Open Android Accessibility Settings, find Short Blocker under Installed apps, and switch it on.</string>
-    <string name="onboarding_step2_button">Open Accessibility Settings</string>
+    <string name="onboarding_step2_badge">STEP 2 (IF GREYED OUT)</string>
+    <string name="onboarding_step2_title">Allow restricted settings (Android 13+ / Samsung)</string>
+    <string name="onboarding_step2_body">If Short Blocker was greyed out in Step 1, tap it once, tap Close, and return here. Then open App Details below, tap the three dots in the top-right corner &gt; Allow restricted settings, and repeat Step 1.</string>
+    <string name="onboarding_step2_button">Open App Details</string>
 
     <string name="onboarding_activation_auto_note">As soon as the service is enabled and you return here, onboarding completes automatically.</string>
 </resources>

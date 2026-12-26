@@ -33,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -40,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -54,11 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -69,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -76,6 +76,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerPreferences
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
@@ -122,6 +123,7 @@ object InstalledAppCatalog {
         val dynamicExcluded = queryDynamicExcludedPackages(appContext, pm)
 
         val itemsByPackage = LinkedHashMap<String, InstalledAppItem>()
+        val selectedLabelsToPersist = LinkedHashMap<String, String>()
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val launcherEntries = queryActivitiesCompat(pm, launcherIntent)
 
@@ -131,11 +133,15 @@ object InstalledAppCatalog {
             if (!BlockTarget.isValidPackageName(pkg)) continue
             if (shouldExcludePackage(pkg, ownPackageName, dynamicExcluded)) continue
 
-            val resolvedLabel = runCatching {
-                resolveInfo.loadLabel(pm).toString().trim()
-            }.getOrDefault("")
+            val resolvedLabel = BlockTarget.getCachedMemoryLabel(pkg)
+                ?: runCatching {
+                    resolveInfo.loadLabel(pm).toString().trim()
+                }.getOrDefault("")
             if (resolvedLabel.isNotEmpty()) {
-                prefs.cacheAppLabel(pkg, resolvedLabel)
+                BlockTarget.putCachedMemoryLabel(pkg, resolvedLabel)
+                if (pkg in currentlySelectedPackages) {
+                    selectedLabelsToPersist[pkg] = resolvedLabel
+                }
             }
             val displayLabel = resolvedLabel
                 .takeIf { it.isNotEmpty() }
@@ -148,6 +154,10 @@ object InstalledAppCatalog {
                 label = displayLabel,
                 isInstalled = true
             )
+        }
+
+        if (selectedLabelsToPersist.isNotEmpty()) {
+            prefs.cacheAppLabels(selectedLabelsToPersist)
         }
 
         for (rawPkg in currentlySelectedPackages) {
@@ -261,15 +271,16 @@ fun MonochromeTargetIcon(
         )
 
         BlockTarget.YoutubeShorts -> Icon(
-            painter = painterResource(R.drawable.ic_youtube_mono),
+            painter = painterResource(R.drawable.ic_youtube_shorts_mono),
             contentDescription = contentDescription,
             tint = tintForVector,
             modifier = modifier
         )
 
-        BlockTarget.YoutubeVideos -> YoutubeVideoPlayerIcon(
-            tint = tintForVector,
+        BlockTarget.YoutubeVideos -> Icon(
+            painter = painterResource(R.drawable.ic_youtube_mono),
             contentDescription = contentDescription,
+            tint = tintForVector,
             modifier = modifier
         )
 
@@ -318,9 +329,9 @@ private fun GenericAppMonochromeIcon(
         Image(
             bitmap = currentBitmap,
             contentDescription = contentDescription,
-            contentScale = ContentScale.Fit,
+            contentScale = ContentScale.Crop,
             colorFilter = MONOCHROME_COLOR_FILTER,
-            modifier = modifier
+            modifier = modifier.clip(RoundedCornerShape(percent = 22))
         )
     } else {
         val legacyIconRes = legacyFallbackIconRes(packageName)
@@ -338,56 +349,6 @@ private fun GenericAppMonochromeIcon(
                 modifier = modifier
             )
         }
-    }
-}
-
-@Composable
-private fun YoutubeVideoPlayerIcon(
-    tint: Color,
-    contentDescription: String?,
-    modifier: Modifier = Modifier
-) {
-    val playPath = remember { Path() }
-    val semanticModifier = if (contentDescription != null) {
-        modifier.semantics { this.contentDescription = contentDescription }
-    } else {
-        modifier
-    }
-
-    Canvas(modifier = semanticModifier) {
-        val w = size.width
-        val h = size.height
-        val strokeWidth = (size.minDimension * 0.10f).coerceAtLeast(1.3.dp.toPx())
-        val frameWidth = w * 0.88f
-        val frameHeight = (frameWidth * 9f / 16f).coerceAtMost(h * 0.72f)
-        val left = (w - frameWidth) / 2f
-        val top = (h - frameHeight) / 2f
-        val corner = frameHeight * 0.22f
-
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(left, top),
-            size = Size(frameWidth, frameHeight),
-            cornerRadius = CornerRadius(corner, corner),
-            style = Stroke(
-                width = strokeWidth,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-        )
-
-        val triHalfHeight = frameHeight * 0.24f
-        val triWidth = triHalfHeight * 1.65f
-        val centerX = w / 2f
-        val centerY = h / 2f
-        val triLeft = centerX - triWidth * 0.42f
-
-        playPath.reset()
-        playPath.moveTo(triLeft, centerY - triHalfHeight)
-        playPath.lineTo(triLeft + triWidth, centerY)
-        playPath.lineTo(triLeft, centerY + triHalfHeight)
-        playPath.close()
-        drawPath(path = playPath, color = tint)
     }
 }
 
@@ -431,6 +392,7 @@ fun AppPickerDialog(
     val initialSelectedSnapshot = remember { selectedPackages }
 
     var searchQuery by remember { mutableStateOf("") }
+    var showSelectedOnly by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
     var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
 
@@ -442,15 +404,27 @@ fun AppPickerDialog(
         isLoading = false
     }
 
-    val filteredApps = remember(installedApps, searchQuery) {
+    val filteredApps = remember(installedApps, searchQuery, showSelectedOnly, selectedPackages, initialSelectedSnapshot) {
         val normalizedQuery = normalizeForSearch(searchQuery)
-        if (normalizedQuery.isEmpty()) {
-            installedApps
+        val base = if (showSelectedOnly) {
+            installedApps.filter { it.packageName in selectedPackages }
         } else {
-            installedApps.filter { item ->
+            installedApps
+        }
+        val searched = if (normalizedQuery.isEmpty()) {
+            base
+        } else {
+            base.filter { item ->
                 normalizeForSearch(item.label).contains(normalizedQuery) ||
                     normalizeForSearch(item.packageName).contains(normalizedQuery)
             }
+        }
+        if (showSelectedOnly) {
+            searched
+        } else {
+            // Pin initially selected apps at the top so users immediately find checked apps
+            // without jarring row jumps while toggling items in place.
+            searched.sortedByDescending { it.packageName in initialSelectedSnapshot }
         }
     }
 
@@ -459,15 +433,16 @@ fun AppPickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         val colors = MaterialTheme.colorScheme
+        val tokens = LocalShortBlockerThemeTokens.current
         Surface(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(0.86f)
                 .padding(horizontal = 16.dp, vertical = 20.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(tokens.cardCornerRadius),
             color = colors.surface,
-            border = BorderStroke(1.5.dp, colors.outline)
+            border = BorderStroke(tokens.cardEmphasisBorderWidth, colors.outline)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -503,11 +478,13 @@ fun AppPickerDialog(
 
                 MonochromeDivider()
 
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val clearSearchCd = stringResource(R.string.app_picker_clear_search_cd)
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -524,12 +501,13 @@ fun AppPickerDialog(
                         },
                         trailingIcon = if (searchQuery.isNotEmpty()) {
                             {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Text(
-                                        text = "X",
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.semantics { contentDescription = clearSearchCd }
+                                ) {
+                                    CloseCrossIcon(
                                         color = colors.onSurface,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
                             }
@@ -545,6 +523,50 @@ fun AppPickerDialog(
                             unfocusedTextColor = colors.onSurface
                         )
                     )
+
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = { showSelectedOnly = false },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (!showSelectedOnly) colors.primary else Color.Transparent,
+                                border = BorderStroke(1.dp, colors.outline)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.app_picker_filter_all),
+                                    color = if (!showSelectedOnly) colors.onPrimary else colors.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (!showSelectedOnly) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = { showSelectedOnly = true },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (showSelectedOnly) colors.primary else Color.Transparent,
+                                border = BorderStroke(1.dp, colors.outline)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.app_picker_filter_selected_format,
+                                        selectedPackages.size
+                                    ),
+                                    color = if (showSelectedOnly) colors.onPrimary else colors.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (showSelectedOnly) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 MonochromeDivider()
@@ -591,7 +613,13 @@ fun AppPickerDialog(
 
                         filteredApps.isEmpty() -> {
                             Text(
-                                text = stringResource(R.string.app_picker_empty_search),
+                                text = stringResource(
+                                    if (showSelectedOnly && searchQuery.isBlank()) {
+                                        R.string.app_picker_empty_selected
+                                    } else {
+                                        R.string.app_picker_empty_search
+                                    }
+                                ),
                                 color = colors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,

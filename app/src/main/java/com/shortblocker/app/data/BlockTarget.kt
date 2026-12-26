@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.annotation.StringRes
 import com.shortblocker.app.R
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Hybrid blocking target model supporting:
@@ -129,11 +130,15 @@ sealed class BlockTarget : Comparable<BlockTarget> {
         }
 
         override fun getDisplayName(context: Context): String {
+            getCachedMemoryLabel(packageName)?.let { return it }
             resolveInstalledAppLabel(context, packageName)?.let { liveLabel ->
-                BlockerPreferences(context).cacheAppLabel(packageName, liveLabel)
+                putCachedMemoryLabel(packageName, liveLabel)
                 return liveLabel
             }
-            BlockerPreferences(context).getCachedAppLabel(packageName)?.let { return it }
+            BlockerPreferences(context).getCachedAppLabel(packageName)?.let { cached ->
+                putCachedMemoryLabel(packageName, cached)
+                return cached
+            }
             labelResOrNull()?.let { return context.getString(it) }
             return fallbackDisplayName
         }
@@ -141,6 +146,23 @@ sealed class BlockTarget : Comparable<BlockTarget> {
 
     companion object {
         const val APP_KEY_PREFIX = "app:"
+
+        private val inMemoryAppLabels = ConcurrentHashMap<String, String>()
+
+        fun getCachedMemoryLabel(packageName: String): String? =
+            inMemoryAppLabels[packageName.trim()]
+
+        fun putCachedMemoryLabel(packageName: String, label: String) {
+            val cleanPkg = packageName.trim()
+            val cleanLabel = label.trim()
+            if (cleanPkg.isNotEmpty() && cleanLabel.isNotEmpty()) {
+                inMemoryAppLabels[cleanPkg] = cleanLabel
+            }
+        }
+
+        fun clearCachedMemoryLabels() {
+            inMemoryAppLabels.clear()
+        }
 
         const val KEY_INSTAGRAM_REELS = "instagram_reels"
         const val KEY_YOUTUBE_SHORTS = "youtube_shorts"
@@ -216,36 +238,46 @@ sealed class BlockTarget : Comparable<BlockTarget> {
             PACKAGE_CLASH_ROYALE to "Clash Royale"
         )
 
-        val INSTAGRAM_REELS: BlockTarget = InstagramReels
-        val YOUTUBE_SHORTS: BlockTarget = YoutubeShorts
-        val YOUTUBE_VIDEOS: BlockTarget = YoutubeVideos
-        val TIKTOK: BlockTarget = TikTok
+        val INSTAGRAM_REELS: BlockTarget
+            get() = InstagramReels
+        val YOUTUBE_SHORTS: BlockTarget
+            get() = YoutubeShorts
+        val YOUTUBE_VIDEOS: BlockTarget
+            get() = YoutubeVideos
+        val TIKTOK: BlockTarget
+            get() = TikTok
 
-        val BRAWL_STARS: GenericApp = GenericApp(PACKAGE_BRAWL_STARS)
-        val CLASH_OF_CLANS: GenericApp = GenericApp(PACKAGE_CLASH_OF_CLANS)
-        val CLASH_ROYALE: GenericApp = GenericApp(PACKAGE_CLASH_ROYALE)
+        val BRAWL_STARS: GenericApp by lazy { GenericApp(PACKAGE_BRAWL_STARS) }
+        val CLASH_OF_CLANS: GenericApp by lazy { GenericApp(PACKAGE_CLASH_OF_CLANS) }
+        val CLASH_ROYALE: GenericApp by lazy { GenericApp(PACKAGE_CLASH_ROYALE) }
 
-        val builtInSpecialTargets: List<BlockTarget> = listOf(
-            InstagramReels,
-            YoutubeShorts,
-            YoutubeVideos,
-            TikTok
-        )
+        val builtInSpecialTargets: List<BlockTarget> by lazy {
+            listOf(
+                InstagramReels,
+                YoutubeShorts,
+                YoutubeVideos,
+                TikTok
+            )
+        }
 
-        val scrollCapableTargets: List<BlockTarget> = listOf(
-            InstagramReels,
-            YoutubeShorts,
-            TikTok
-        )
+        val scrollCapableTargets: List<BlockTarget> by lazy {
+            listOf(
+                InstagramReels,
+                YoutubeShorts,
+                TikTok
+            )
+        }
 
         val shortVideoTargets: List<BlockTarget>
             get() = scrollCapableTargets
 
-        val legacyGameTargets: List<GenericApp> = listOf(
-            BRAWL_STARS,
-            CLASH_OF_CLANS,
-            CLASH_ROYALE
-        )
+        val legacyGameTargets: List<GenericApp> by lazy {
+            listOf(
+                BRAWL_STARS,
+                CLASH_OF_CLANS,
+                CLASH_ROYALE
+            )
+        }
 
         val gameTargets: List<GenericApp>
             get() = legacyGameTargets

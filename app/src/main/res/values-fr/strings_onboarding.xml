@@ -10,16 +10,16 @@
     <string name="onboarding_welcome_title">Gardez le contrôle sur vos écrans</string>
     <string name="onboarding_welcome_subtitle">Short Blocker coupe le défilement infini sans bloquer ce dont vous avez vraiment besoin.</string>
     <string name="onboarding_welcome_blocked_title">Cibles bloquées</string>
-    <string name="onboarding_welcome_blocked_body">Instagram Reels, YouTube Shorts, TikTok et les jeux mobiles sélectionnés.</string>
+    <string name="onboarding_welcome_blocked_body">Instagram Reels, YouTube Shorts, les vidéos YouTube (en option), TikTok et toutes les applications que vous choisissez.</string>
     <string name="onboarding_welcome_preserved_title">Expérience préservée</string>
-    <string name="onboarding_welcome_preserved_body">Messages privés, fils d\'actualité, abonnements, recherche et vidéos longues restent accessibles.</string>
-    <string name="onboarding_welcome_focus_title">Quotas quotidiens et routines</string>
-    <string name="onboarding_welcome_focus_body">Définissez des limites journalières, des plages horaires automatiques et des sessions Pomodoro par app.</string>
+    <string name="onboarding_welcome_preserved_body">Messages privés, fils d\'actualité, abonnements, recherche et vidéos longues restent accessibles quand vous le souhaitez.</string>
+    <string name="onboarding_welcome_focus_title">Quotas, routines et Pomodoro</string>
+    <string name="onboarding_welcome_focus_body">Définissez des limites journalières (même par jour de la semaine), des plages horaires automatiques et des sessions Pomodoro globales.</string>
 
     <string name="onboarding_disclosure_eyebrow">CONFIDENTIALITÉ</string>
     <string name="onboarding_disclosure_title">Comment fonctionne le service</string>
-    <string name="onboarding_disclosure_subtitle">Short Blocker utilise l\'AccessibilityService d\'Android uniquement pour détecter lorsqu\'un flux de vidéos courtes ou un jeu ciblé est affiché.</string>
-    <string name="onboarding_disclosure_local_title">Traitement 100% local en mémoire</string>
+    <string name="onboarding_disclosure_subtitle">Short Blocker utilise le service d\'accessibilité Android uniquement pour repérer l\'ouverture d\'un flux court ou d\'une application bloquée.</string>
+    <string name="onboarding_disclosure_local_title">Traitement 100 % local en mémoire</string>
     <string name="onboarding_disclosure_local_body">L\'analyse reste strictement en mémoire sur votre appareil et n\'est jamais enregistrée ni partagée.</string>
     <string name="onboarding_disclosure_zero_data_title">Zéro donnée collectée ou transmise</string>
     <string name="onboarding_disclosure_zero_data_body">Aucun message, historique, donnée personnelle ou journal n\'est jamais envoyé hors de votre téléphone.</string>
@@ -34,14 +34,14 @@
     <string name="onboarding_activation_status_active">Actif</string>
 
     <string name="onboarding_step1_badge">ÉTAPE 1</string>
-    <string name="onboarding_step1_title">Paramètres restreints (Android 13+ / Samsung)</string>
-    <string name="onboarding_step1_body">Pour faire apparaître les trois petits points : ouvrez d\'abord l\'accessibilité (étape 2), allez dans Applications installées et appuyez une fois sur Short Blocker (grisé), puis touchez Fermer et revenez ici. Ouvrez ensuite la fiche de l\'app ci-dessous : les trois petits points en haut à droite sont maintenant visibles &gt; Autoriser les paramètres restreints.</string>
-    <string name="onboarding_step1_button">Ouvrir la fiche de l\'app</string>
+    <string name="onboarding_step1_title">Activer le service Short Blocker</string>
+    <string name="onboarding_step1_body">Ouvrez les paramètres d\'accessibilité Android, ouvrez Applications installées puis activez Short Blocker.</string>
+    <string name="onboarding_step1_button">Ouvrir l\'accessibilité</string>
 
-    <string name="onboarding_step2_badge">ÉTAPE 2</string>
-    <string name="onboarding_step2_title">Activer le service Short Blocker</string>
-    <string name="onboarding_step2_body">Ouvrez les paramètres d\'accessibilité Android, ouvrez Applications installées puis activez Short Blocker.</string>
-    <string name="onboarding_step2_button">Ouvrir l\'accessibilité</string>
+    <string name="onboarding_step2_badge">ÉTAPE 2 (SI GRISÉ)</string>
+    <string name="onboarding_step2_title">Paramètres restreints (Android 13+ / Samsung)</string>
+    <string name="onboarding_step2_body">Si Short Blocker était grisé à l\'étape 1, appuyez dessus une fois, touchez Fermer puis revenez ici. Ouvrez ensuite la fiche de l\'app ci-dessous : menu (3 points) en haut à droite &gt; Autoriser les paramètres restreints, puis répétez l\'étape 1.</string>
+    <string name="onboarding_step2_button">Ouvrir la fiche de l\'app</string>
 
     <string name="onboarding_activation_auto_note">Dès que le service est activé et que vous revenez ici, l\'application s\'ouvre directement.</string>
 </resources>

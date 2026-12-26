@@ -357,4 +357,31 @@ class DailyQuotaPreferencesTest {
         assertFalse(schedule.isPerDay)
         assertEquals(25, schedule.minutesFor(DayOfWeek.WEDNESDAY))
     }
+
+    @Test
+    fun limitConfiguredDate_isStampedOnCreationPreservedOnEditAndClearedOnRemoval() {
+        val prefs = DailyQuotaPreferences(InMemoryQuotaStore())
+        val day1 = LocalDate.of(2026, 12, 10)
+        val day5 = LocalDate.of(2026, 12, 14)
+
+        assertNull(prefs.getLimitConfiguredDate(BlockTarget.INSTAGRAM_REELS))
+        assertTrue(prefs.getAllLimitConfiguredDates().isEmpty())
+
+        prefs.setLimitSchedule(BlockTarget.INSTAGRAM_REELS, DailyLimitSchedule.uniform(15), today = day1)
+        assertEquals(day1, prefs.getLimitConfiguredDate(BlockTarget.INSTAGRAM_REELS))
+        assertEquals(day1, prefs.getAllLimitConfiguredDates()[BlockTarget.INSTAGRAM_REELS])
+
+        // Adjusting limit minutes preserves original configured date
+        prefs.setLimitSchedule(
+            BlockTarget.INSTAGRAM_REELS,
+            DailyLimitSchedule.weekdaysWeekend(weekdayMinutes = 10, weekendMinutes = 30),
+            today = day5
+        )
+        assertEquals(day1, prefs.getLimitConfiguredDate(BlockTarget.INSTAGRAM_REELS))
+
+        // Clearing limit removes configured date
+        prefs.setLimitSchedule(BlockTarget.INSTAGRAM_REELS, DailyLimitSchedule.NONE, today = day5)
+        assertNull(prefs.getLimitConfiguredDate(BlockTarget.INSTAGRAM_REELS))
+        assertTrue(prefs.getAllLimitConfiguredDates().isEmpty())
+    }
 }

@@ -1,5 +1,7 @@
 package com.shortblocker.app
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.shortblocker.app.data.AppThemeMode
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerPreferences
@@ -8,10 +10,14 @@ import com.shortblocker.app.data.MainTabId
 import com.shortblocker.app.data.StatsStore
 import com.shortblocker.app.data.StatsStoreEditor
 import com.shortblocker.app.data.TargetCardStatusKind
+import com.shortblocker.app.ui.theme.colorSchemeFor
+import com.shortblocker.app.ui.theme.themeTokensFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
 
 class BlockerPreferencesCustomizationTest {
 
@@ -58,20 +64,72 @@ class BlockerPreferencesCustomizationTest {
     private fun newPrefs(): BlockerPreferences =
         BlockerPreferences(store = InMemoryStore(), ownPackageName = "com.shortblocker.app")
 
+    private fun relativeLuminance(color: Color): Double {
+        fun linear(channel: Float): Double {
+            val c = channel.toDouble()
+            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+    }
+
+    private fun contrastRatio(fg: Color, bg: Color): Double {
+        val l1 = relativeLuminance(fg)
+        val l2 = relativeLuminance(bg)
+        val lighter = maxOf(l1, l2)
+        val darker = minOf(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
     @Test
-    fun themeMode_defaultsToPureLightAndPersistsAllFourThemes() {
+    fun themeMode_defaultsToPureLightAndPersistsAllFiveThemes() {
         val prefs = newPrefs()
         assertEquals(AppThemeMode.PURE_LIGHT, prefs.getThemeMode())
+        assertEquals(5, AppThemeMode.entries.size)
+        assertEquals("pure_light", AppThemeMode.PURE_LIGHT.prefKey)
+        assertEquals("e_ink_paper", AppThemeMode.E_INK_PAPER.prefKey)
+        assertEquals("oled_dark", AppThemeMode.OLED_DARK.prefKey)
+        assertEquals("minimal_slate", AppThemeMode.MINIMAL_SLATE.prefKey)
+        assertEquals("deep_forest", AppThemeMode.DEEP_FOREST.prefKey)
+
         assertFalse(AppThemeMode.PURE_LIGHT.isDark)
-        assertTrue(AppThemeMode.OLED_DARK.isDark)
         assertFalse(AppThemeMode.E_INK_PAPER.isDark)
+        assertTrue(AppThemeMode.OLED_DARK.isDark)
         assertTrue(AppThemeMode.MINIMAL_SLATE.isDark)
+        assertTrue(AppThemeMode.DEEP_FOREST.isDark)
 
         for (mode in AppThemeMode.entries) {
             prefs.setThemeMode(mode)
             assertEquals(mode, prefs.getThemeMode())
+            assertEquals(mode, AppThemeMode.fromKey(mode.prefKey))
         }
         assertEquals(AppThemeMode.PURE_LIGHT, AppThemeMode.fromKey("unknown_theme"))
+    }
+
+    @Test
+    fun themePalettes_haveSurfaceSeparationAndWcagAaContrast() {
+        for (mode in AppThemeMode.entries) {
+            val scheme = colorSchemeFor(mode)
+            val tokens = themeTokensFor(mode)
+
+            assertNotEquals("background and surface must differ for $mode", scheme.background, scheme.surface)
+            assertTrue("cardCornerRadius must be positive for $mode", tokens.cardCornerRadius > 0.dp)
+            assertTrue("cardBorderWidth must be positive for $mode", tokens.cardBorderWidth > 0.dp)
+
+            val checks = listOf(
+                "onBackground on background" to contrastRatio(scheme.onBackground, scheme.background),
+                "onSurface on surface" to contrastRatio(scheme.onSurface, scheme.surface),
+                "onSurfaceVariant on surface" to contrastRatio(scheme.onSurfaceVariant, scheme.surface),
+                "onSurfaceVariant on surfaceVariant" to contrastRatio(scheme.onSurfaceVariant, scheme.surfaceVariant),
+                "onPrimary on primary" to contrastRatio(scheme.onPrimary, scheme.primary),
+                "primary on surface" to contrastRatio(scheme.primary, scheme.surface)
+            )
+            for ((label, ratio) in checks) {
+                assertTrue(
+                    "WCAG AA failed for $mode ($label): ratio=${"%.2f".format(ratio)}",
+                    ratio >= 4.5
+                )
+            }
+        }
     }
 
     @Test

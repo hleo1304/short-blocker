@@ -2,6 +2,10 @@ package com.shortblocker.app
 
 import android.view.accessibility.AccessibilityEvent
 import com.shortblocker.app.data.BlockTarget
+import com.shortblocker.app.data.BlockerPreferences
+import com.shortblocker.app.data.DailyLimitSchedule
+import com.shortblocker.app.data.DailyQuotaPreferences
+import com.shortblocker.app.data.Routine
 import com.shortblocker.app.service.BlockerSelectors
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -9,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 
 class BlockerSelectorsTest {
 
@@ -387,5 +392,141 @@ class BlockerSelectorsTest {
                 eventClassName = "androidx.viewpager2.widget.ViewPager2"
             )
         )
+    }
+
+    @Test
+    fun resolveServiceSubscription_respectsPassiveStatsToggleAndStrictIdleStandby() {
+        val discord = BlockTarget.GenericApp("com.discord")
+        val allOff = mapOf<BlockTarget, Boolean>(
+            BlockTarget.InstagramReels to false,
+            BlockTarget.YoutubeShorts to false,
+            BlockTarget.YoutubeVideos to false,
+            BlockTarget.TikTok to false,
+            discord to false
+        )
+
+        // 1. Passive tracking OFF + everything inactive -> strict standby (IDLE_SENTINEL_PACKAGE, eventTypes = 0)
+        val idleSpec = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = listOf(discord.packageName),
+            manualStates = allOff,
+            routines = emptyList(),
+            limitSchedules = emptyMap(),
+            pomodoroActive = false,
+            passiveStatsTracking = false
+        )
+        assertArrayEquals(arrayOf(BlockerSelectors.IDLE_SENTINEL_PACKAGE), idleSpec.packageNames)
+        assertEquals(0, idleSpec.eventTypes)
+        assertTrue(idleSpec.subscribedTargets.isEmpty())
+        assertFalse(idleSpec.hasAnyActiveProtection)
+
+        // 2. Passive tracking OFF + ONLY Instagram Reels manual ON -> listens ONLY to Instagram, NO scroll events
+        val instaOnlySpec = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = listOf(discord.packageName),
+            manualStates = allOff + (BlockTarget.InstagramReels to true),
+            routines = emptyList(),
+            limitSchedules = emptyMap(),
+            pomodoroActive = false,
+            passiveStatsTracking = false
+        )
+        assertArrayEquals(arrayOf(BlockerSelectors.PACKAGE_INSTAGRAM), instaOnlySpec.packageNames)
+        assertEquals(
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            instaOnlySpec.eventTypes
+        )
+        assertEquals(setOf<BlockTarget>(BlockTarget.InstagramReels), instaOnlySpec.subscribedTargets)
+        assertTrue(instaOnlySpec.hasAnyActiveProtection)
+
+        // 3. Passive tracking OFF + ONLY a daily quota on YouTube Shorts -> subscribes YouTube + scroll tracking
+        val quotaSpec = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = listOf(discord.packageName),
+            manualStates = allOff,
+            routines = emptyList(),
+            limitSchedules = mapOf(BlockTarget.YoutubeShorts to DailyLimitSchedule.uniform(15)),
+            pomodoroActive = false,
+            passiveStatsTracking = false
+        )
+        assertArrayEquals(arrayOf(BlockerSelectors.PACKAGE_YOUTUBE), quotaSpec.packageNames)
+        assertEquals(
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_SCROLLED,
+            quotaSpec.eventTypes
+        )
+        assertEquals(setOf<BlockTarget>(BlockTarget.YoutubeShorts), quotaSpec.subscribedTargets)
+        assertTrue(quotaSpec.hasAnyActiveProtection)
+
+        // 4. Passive tracking OFF + ONLY an enabled routine on Discord -> subscribes Discord only (WINDOW_STATE only)
+        val routine = Routine(
+            id = "r1",
+            name = "Work",
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 12 * 60,
+            daysOfWeek = setOf(DayOfWeek.MONDAY),
+            targets = setOf(discord),
+            enabled = true
+        )
+        val routineSpec = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = listOf(discord.packageName),
+            manualStates = allOff,
+            routines = listOf(routine),
+            limitSchedules = emptyMap(),
+            pomodoroActive = false,
+            passiveStatsTracking = false
+        )
+        assertArrayEquals(arrayOf(discord.packageName), routineSpec.packageNames)
+        assertEquals(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, routineSpec.eventTypes)
+        assertEquals(setOf<BlockTarget>(discord), routineSpec.subscribedTargets)
+        assertTrue(routineSpec.hasAnyActiveProtection)
+
+        // 5. Passive tracking OFF + Pomodoro active -> subscribes all targets, NO scroll events
+        val pomodoroSpec = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = listOf(discord.packageName),
+            manualStates = allOff,
+            routines = emptyList(),
+            limitSchedules = emptyMap(),
+            pomodoroActive = true,
+            passiveStatsTracking = false
+        )
+        assertTrue(BlockerSelectors.PACKAGE_INSTAGRAM in pomodoroSpec.packageNames)
+        assertTrue(BlockerSelectors.PACKAGE_YOUTUBE in pomodoroSpec.packageNames)
+        assertTrue(discord.packageName in pomodoroSpec.packageNames)
+        assertEquals(0, pomodoroSpec.eventTypes and AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        assertTrue(pomodoroSpec.hasAnyActiveProtection)
+
+        // 6. Passive tracking ON + all blockers OFF -> subscribes all targets + scroll events, but NOT active protection
+        val passiveSpec = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = listOf(discord.packageName),
+            manualStates = allOff,
+            routines = emptyList(),
+            limitSchedules = emptyMap(),
+            pomodoroActive = false,
+            passiveStatsTracking = true
+        )
+        assertTrue(BlockerSelectors.PACKAGE_INSTAGRAM in passiveSpec.packageNames)
+        assertTrue(BlockerSelectors.PACKAGE_YOUTUBE in passiveSpec.packageNames)
+        assertTrue(discord.packageName in passiveSpec.packageNames)
+        assertTrue((passiveSpec.eventTypes and AccessibilityEvent.TYPE_VIEW_SCROLLED) != 0)
+        assertFalse(passiveSpec.hasAnyActiveProtection)
+    }
+
+    @Test
+    fun preferenceKeyFilterAndWatchdogGraceHelper_workCorrectly() {
+        assertTrue(BlockerSelectors.shouldIgnorePreferenceKey("${DailyQuotaPreferences.PREFIX_CONSUMED_SECONDS}instagram_reels"))
+        assertTrue(BlockerSelectors.shouldIgnorePreferenceKey("${BlockerPreferences.PREFIX_APP_LABEL}com.discord"))
+        assertFalse(BlockerSelectors.shouldIgnorePreferenceKey(BlockerPreferences.KEY_BLOCK_INSTAGRAM_REELS))
+        assertFalse(BlockerSelectors.shouldIgnorePreferenceKey(BlockerPreferences.KEY_PASSIVE_STATS_TRACKING))
+        assertFalse(BlockerSelectors.shouldIgnorePreferenceKey(null))
+
+        assertFalse(BlockerSelectors.hasWatchdogGraceExpired(0L, 20_000L, 10_000L))
+        assertFalse(BlockerSelectors.hasWatchdogGraceExpired(1_000L, 10_999L, 10_000L))
+        assertTrue(BlockerSelectors.hasWatchdogGraceExpired(1_000L, 11_000L, 10_000L))
+        assertTrue(BlockerSelectors.hasWatchdogGraceExpired(1_000L, 25_000L, 10_000L))
+
+        // Session end capping during grace windows prevents ghost time credit on early teardown
+        assertEquals(22_000L, BlockerSelectors.resolveEffectiveSessionEndElapsedMs(22_000L, 0L, 0L))
+        assertEquals(15_000L, BlockerSelectors.resolveEffectiveSessionEndElapsedMs(22_000L, 0L, 15_000L))
+        assertEquals(12_000L, BlockerSelectors.resolveEffectiveSessionEndElapsedMs(22_000L, 12_000L, 15_000L))
+        assertEquals(14_000L, BlockerSelectors.resolveEffectiveSessionEndElapsedMs(22_000L, 18_000L, 14_000L))
+        assertEquals(22_000L, BlockerSelectors.resolveEffectiveSessionEndElapsedMs(22_000L, 25_000L, 30_000L))
     }
 }

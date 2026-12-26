@@ -24,14 +24,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,9 +41,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,18 +52,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.data.BlockerStatsCalculator
+import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.ImpulsivityMetrics
 import com.shortblocker.app.data.NerdStatsReport
+import com.shortblocker.app.data.ProtectionStreakStatus
 import com.shortblocker.app.data.RollingTrendStats
 import com.shortblocker.app.data.StatsMetric
 import com.shortblocker.app.data.TargetShareEntry
 import com.shortblocker.app.data.UsageTransferInsight
 import com.shortblocker.app.data.WeekdayWeekendStats
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -81,15 +88,19 @@ fun NerdStatsScreen(
     BackHandler(onBack = onClose)
     val colorScheme = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
-    var selectedMetric by remember { mutableStateOf(StatsMetric.BLOCKS) }
-    var selectedHour by remember { mutableStateOf<Int?>(null) }
-
-    LaunchedEffect(selectedMetric) {
-        selectedHour = null
-    }
+    var selectedMetric by rememberSaveable { mutableStateOf(StatsMetric.BLOCKS) }
+    var selectedHour by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Final)
+                    }
+                }
+            },
         color = colorScheme.background,
         contentColor = colorScheme.onBackground
     ) {
@@ -101,7 +112,7 @@ fun NerdStatsScreen(
         ) {
             NerdTopBar(onClose = onClose)
 
-            NerdDivider()
+            MonochromeDivider()
 
             Column(
                 modifier = Modifier
@@ -119,7 +130,10 @@ fun NerdStatsScreen(
                 HourlyDistributionCard(
                     report = report,
                     selectedMetric = selectedMetric,
-                    onSelectMetric = { selectedMetric = it },
+                    onSelectMetric = { metric ->
+                        selectedMetric = metric
+                        selectedHour = null
+                    },
                     selectedHour = selectedHour,
                     onSelectHour = { selectedHour = if (selectedHour == it) null else it }
                 )
@@ -155,6 +169,8 @@ fun NerdStatsScreen(
 
                 RollingTrendCard(trend = report.rollingTrend)
 
+                ProtectionStreakCard(status = report.protectionStreak)
+
                 QuotaStreakCard(streakDays = report.quotaStreakDays)
 
                 NerdSectionHeader(title = stringResource(R.string.nerd_section_insights))
@@ -187,96 +203,41 @@ private fun NerdTopBar(onClose: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.nerd_title),
-                    color = colorScheme.onBackground,
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
-                ) {
-                    Text(
-                        text = stringResource(R.string.nerd_badge_local),
-                        color = colorScheme.onSurfaceVariant,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.6.sp,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.nerd_subtitle),
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = stringResource(R.string.nerd_title),
+            color = colorScheme.onBackground,
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Surface(
-            onClick = onClose,
-            shape = RoundedCornerShape(10.dp),
-            color = colorScheme.surface,
-            border = BorderStroke(1.dp, colorScheme.outline),
-            modifier = Modifier
-                .size(38.dp)
-                .semantics { contentDescription = closeCd }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                CloseCrossIcon(
-                    color = colorScheme.onSurface,
-                    modifier = Modifier.size(14.dp)
-                )
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(
+                onClick = onClose,
+                shape = RoundedCornerShape(10.dp),
+                color = colorScheme.surface,
+                border = BorderStroke(1.dp, colorScheme.outline),
+                modifier = Modifier
+                    .size(38.dp)
+                    .semantics { contentDescription = closeCd }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    CloseCrossIcon(
+                        color = colorScheme.onSurface,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun CloseCrossIcon(
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val stroke = 2.dp.toPx()
-        drawLine(
-            color = color,
-            start = Offset(0f, 0f),
-            end = Offset(size.width, size.height),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = color,
-            start = Offset(size.width, 0f),
-            end = Offset(0f, size.height),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
-        )
     }
 }
 
@@ -297,30 +258,20 @@ private fun NerdSectionHeader(title: String) {
 }
 
 @Composable
-private fun NerdDivider() {
-    val colorScheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(colorScheme.outlineVariant.copy(alpha = 0.45f))
-    )
-}
-
-@Composable
 private fun NerdCard(
     modifier: Modifier = Modifier,
     strongBorder: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
         color = colorScheme.surface,
         border = BorderStroke(
-            width = if (strongBorder) 1.5.dp else 1.dp,
-            color = if (strongBorder) colorScheme.outline else colorScheme.outlineVariant
+            width = if (strongBorder) tokens.cardEmphasisBorderWidth else tokens.cardBorderWidth,
+            color = if (strongBorder) colorScheme.outline else tokens.cardBorderColor
         )
     ) {
         Column(
@@ -363,6 +314,7 @@ private fun HourlyDistributionCard(
     onSelectHour: (Int) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     val context = LocalContext.current
     val values = remember(report, selectedMetric) {
         report.globalHourlyByMetric[selectedMetric] ?: List(HOURS_IN_DAY) { 0 }
@@ -378,38 +330,43 @@ private fun HourlyDistributionCard(
     NerdCard(strongBorder = true) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(9.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, colorScheme.outline)
+            shape = RoundedCornerShape(tokens.controlCornerRadius),
+            color = colorScheme.surfaceVariant,
+            border = BorderStroke(tokens.cardBorderWidth, colorScheme.outlineVariant)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                NerdMetricOptions.forEach { (metric, labelRes) ->
-                    val selected = selectedMetric == metric
-                    Surface(
-                        onClick = { onSelectMetric(metric) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (selected) colorScheme.primary else Color.Transparent
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
-                            contentAlignment = Alignment.Center
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NerdMetricOptions.forEach { (metric, labelRes) ->
+                        val selected = selectedMetric == metric
+                        Surface(
+                            onClick = { onSelectMetric(metric) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (selected) colorScheme.primary else Color.Transparent
                         ) {
-                            Text(
-                                text = stringResource(labelRes),
-                                color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
-                                fontSize = 12.sp,
-                                lineHeight = 15.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -493,34 +450,6 @@ private fun HourlyDistributionCard(
                     )
                 }
             }
-
-            NerdDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.nerd_heatmap_label),
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = stringResource(R.string.nerd_heatmap_legend),
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            HourlyHeatmapCanvas(
-                values = values,
-                maxValue = maxValue,
-                selectedHour = selectedHour,
-                onTapHour = onSelectHour
-            )
         }
     }
 }
@@ -534,10 +463,11 @@ private fun HourlyHistogramCanvas(
     onTapHour: (Int) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val barColor = colorScheme.onSurface.copy(alpha = 0.55f)
-    val peakColor = colorScheme.primary
+    val tokens = LocalShortBlockerThemeTokens.current
+    val barColor = tokens.chartBarSecondaryColor
+    val peakColor = tokens.chartBarColor
     val selectedColor = colorScheme.onSurface
-    val baselineColor = colorScheme.outlineVariant
+    val baselineColor = tokens.chartTrackColor
 
     Canvas(
         modifier = Modifier
@@ -616,82 +546,15 @@ private fun HourlyHistogramCanvas(
 }
 
 @Composable
-private fun HourlyHeatmapCanvas(
-    values: List<Int>,
-    maxValue: Int,
-    selectedHour: Int?,
-    onTapHour: (Int) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val baseCellColor = colorScheme.surfaceVariant
-    val activeBase = colorScheme.onSurface
-    val borderColor = colorScheme.outlineVariant
-    val selectedBorderColor = colorScheme.primary
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .pointerInput(values) {
-                detectTapGestures { offset ->
-                    val slotWidth = size.width / HOURS_IN_DAY.toFloat()
-                    if (slotWidth > 0f) {
-                        val hour = (offset.x / slotWidth).toInt().coerceIn(0, HOURS_IN_DAY - 1)
-                        onTapHour(hour)
-                    }
-                }
-            }
-    ) {
-        val safeMax = maxValue.coerceAtLeast(1).toFloat()
-        val slotWidth = size.width / HOURS_IN_DAY.toFloat()
-        val gap = 1.5.dp.toPx()
-        val cellWidth = (slotWidth - gap).coerceAtLeast(2.dp.toPx())
-        val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-
-        for (hour in 0 until HOURS_IN_DAY) {
-            val value = values.getOrElse(hour) { 0 }
-            val x = hour * slotWidth + gap / 2f
-            val isSelected = selectedHour == hour
-            val topLeft = Offset(x, 1.dp.toPx())
-            val cellSize = Size(cellWidth, size.height - 2.dp.toPx())
-
-            drawRoundRect(
-                color = baseCellColor,
-                topLeft = topLeft,
-                size = cellSize,
-                cornerRadius = corner
-            )
-
-            if (value > 0) {
-                val alpha = (0.14f + 0.86f * (value.toFloat() / safeMax)).coerceIn(0.14f, 1f)
-                drawRoundRect(
-                    color = activeBase.copy(alpha = alpha),
-                    topLeft = topLeft,
-                    size = cellSize,
-                    cornerRadius = corner
-                )
-            }
-
-            drawRoundRect(
-                color = if (isSelected) selectedBorderColor else borderColor.copy(alpha = 0.55f),
-                topLeft = topLeft,
-                size = cellSize,
-                cornerRadius = corner,
-                style = Stroke(width = if (isSelected) 1.5.dp.toPx() else 0.75.dp.toPx())
-            )
-        }
-    }
-}
-
-@Composable
 private fun ScrollSpeedCard(
     report: NerdStatsReport,
     targetLabels: Map<BlockTarget, String>,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val locale = activeDisplayLocale()
     val valueText = report.scrollSpeedPerMinute?.let {
-        stringResource(R.string.nerd_scroll_speed_value_format, String.format(Locale.ROOT, "%.1f", it))
+        stringResource(R.string.nerd_scroll_speed_value_format, String.format(locale, "%.1f", it))
     } ?: "-"
 
     NerdCard(modifier = modifier) {
@@ -708,10 +571,12 @@ private fun ScrollSpeedCard(
         Text(
             text = valueText,
             color = colorScheme.onSurface,
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         val nonNullTargets = report.scrollSpeedByTarget.entries.mapNotNull { (target, speed) ->
             speed?.let { target to it }
@@ -740,7 +605,7 @@ private fun ScrollSpeedCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = String.format(Locale.ROOT, "%.1f", speed),
+                            text = String.format(locale, "%.1f", speed),
                             color = colorScheme.onSurface,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
@@ -761,7 +626,7 @@ private fun ImpulsivityCard(
     val colorScheme = MaterialTheme.colorScheme
     val scoreText = impulsivity.indexScore?.let { "$it/100" } ?: "-"
     val concText = impulsivity.peakHourConcentrationPercent?.let {
-        String.format(Locale.ROOT, "%.0f%%", it)
+        String.format(Locale.ROOT, "%.0f %%", it)
     } ?: "-"
 
     NerdCard(modifier = modifier) {
@@ -778,8 +643,8 @@ private fun ImpulsivityCard(
         Text(
             text = scoreText,
             color = colorScheme.onSurface,
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace
         )
@@ -821,7 +686,10 @@ private fun AverageSessionCard(
                 text = stringResource(R.string.nerd_avg_session_title),
                 color = colorScheme.onSurface,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             )
             Text(
                 text = globalText,
@@ -844,7 +712,7 @@ private fun AverageSessionCard(
                 lineHeight = 16.sp
             )
         } else {
-            NerdDivider()
+            MonochromeDivider()
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 entries.forEach { (target, avgSec) ->
                     val label = targetLabels[target] ?: target.fallbackDisplayName
@@ -853,6 +721,11 @@ private fun AverageSessionCard(
                         context,
                         (avgSec ?: 0.0).roundToInt()
                     )
+                    val rowFormatRes = if (count == 1) {
+                        R.string.nerd_avg_session_row_one_format
+                    } else {
+                        R.string.nerd_avg_session_row_many_format
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -868,10 +741,12 @@ private fun AverageSessionCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.nerd_avg_session_row_format, durationText, count),
+                            text = stringResource(rowFormatRes, durationText, count),
                             color = colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -884,28 +759,56 @@ private fun AverageSessionCard(
 private fun WeekdayWeekendCard(stats: WeekdayWeekendStats) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val ratioText = stats.timeRatioWeekendToWeekday?.let {
-        String.format(Locale.ROOT, "%.2fx", it)
-    } ?: "-"
+    val locale = activeDisplayLocale()
+    val ratioPillText = stats.timeRatioWeekendToWeekday?.let {
+        stringResource(R.string.nerd_weekday_weekend_ratio_format, String.format(locale, "%.2f", it))
+    }
 
     NerdCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.nerd_weekday_weekend_title),
-                color = colorScheme.onSurface,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = stringResource(R.string.nerd_weekday_weekend_ratio_format, ratioText),
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.nerd_weekday_weekend_title),
+                    color = colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.nerd_weekday_weekend_subtitle),
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (ratioPillText != null) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant)
+                ) {
+                    Text(
+                        text = ratioPillText,
+                        color = colorScheme.onSurface,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
 
         Row(
@@ -927,15 +830,15 @@ private fun WeekdayWeekendCard(stats: WeekdayWeekendStats) {
                 )
                 MetricMiniLine(
                     label = stringResource(R.string.stats_new_metric_blocks),
-                    value = String.format(Locale.ROOT, "%.1f", stats.weekdayAvgBlocks)
+                    value = String.format(locale, "%.1f", stats.weekdayAvgBlocks)
                 )
                 MetricMiniLine(
                     label = stringResource(R.string.stats_new_metric_time),
-                    value = BlockerStatsCalculator.formatDurationCompact(context, stats.weekdayAvgTimeSeconds.roundToInt())
+                    value = BlockerStatsCalculator.formatDurationReadable(context, stats.weekdayAvgTimeSeconds.roundToInt())
                 )
                 MetricMiniLine(
                     label = stringResource(R.string.stats_new_metric_scrolls),
-                    value = String.format(Locale.ROOT, "%.1f", stats.weekdayAvgScrolls)
+                    value = String.format(locale, "%.1f", stats.weekdayAvgScrolls)
                 )
             }
 
@@ -959,15 +862,15 @@ private fun WeekdayWeekendCard(stats: WeekdayWeekendStats) {
                 )
                 MetricMiniLine(
                     label = stringResource(R.string.stats_new_metric_blocks),
-                    value = String.format(Locale.ROOT, "%.1f", stats.weekendAvgBlocks)
+                    value = String.format(locale, "%.1f", stats.weekendAvgBlocks)
                 )
                 MetricMiniLine(
                     label = stringResource(R.string.stats_new_metric_time),
-                    value = BlockerStatsCalculator.formatDurationCompact(context, stats.weekendAvgTimeSeconds.roundToInt())
+                    value = BlockerStatsCalculator.formatDurationReadable(context, stats.weekendAvgTimeSeconds.roundToInt())
                 )
                 MetricMiniLine(
                     label = stringResource(R.string.stats_new_metric_scrolls),
-                    value = String.format(Locale.ROOT, "%.1f", stats.weekendAvgScrolls)
+                    value = String.format(locale, "%.1f", stats.weekendAvgScrolls)
                 )
             }
         }
@@ -1000,18 +903,22 @@ private fun MetricMiniLine(label: String, value: String) {
 private fun RollingTrendCard(trend: RollingTrendStats) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val locale = activeDisplayLocale()
 
     NerdCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.nerd_rolling_trend_title),
                 color = colorScheme.onSurface,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = stringResource(
@@ -1021,28 +928,48 @@ private fun RollingTrendCard(trend: RollingTrendStats) {
                 ),
                 color = colorScheme.onSurfaceVariant,
                 fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TrendRow(
                 label = stringResource(R.string.stats_new_metric_blocks),
-                recent = trend.recentBlocks.toString(),
-                previous = trend.previousBlocks.toString(),
-                deltaPercent = trend.blocksDeltaPercent
+                comparisonText = stringResource(
+                    R.string.nerd_rolling_trend_per_day_format,
+                    String.format(locale, "%.1f", trend.recentAvgBlocksPerDay),
+                    String.format(locale, "%.1f", trend.previousAvgBlocksPerDay)
+                ),
+                deltaPercent = trend.blocksDeltaPercent,
+                locale = locale
             )
             TrendRow(
                 label = stringResource(R.string.stats_new_metric_time),
-                recent = BlockerStatsCalculator.formatDurationCompact(context, trend.recentTimeSeconds),
-                previous = BlockerStatsCalculator.formatDurationCompact(context, trend.previousTimeSeconds),
-                deltaPercent = trend.timeDeltaPercent
+                comparisonText = stringResource(
+                    R.string.nerd_rolling_trend_per_day_format,
+                    BlockerStatsCalculator.formatDurationReadable(
+                        context,
+                        trend.recentAvgTimeSecondsPerDay.roundToInt()
+                    ),
+                    BlockerStatsCalculator.formatDurationReadable(
+                        context,
+                        trend.previousAvgTimeSecondsPerDay.roundToInt()
+                    )
+                ),
+                deltaPercent = trend.timeDeltaPercent,
+                locale = locale
             )
             TrendRow(
                 label = stringResource(R.string.stats_new_metric_scrolls),
-                recent = trend.recentScrolls.toString(),
-                previous = trend.previousScrolls.toString(),
-                deltaPercent = trend.scrollsDeltaPercent
+                comparisonText = stringResource(
+                    R.string.nerd_rolling_trend_per_day_format,
+                    String.format(locale, "%.1f", trend.recentAvgScrollsPerDay),
+                    String.format(locale, "%.1f", trend.previousAvgScrollsPerDay)
+                ),
+                deltaPercent = trend.scrollsDeltaPercent,
+                locale = locale
             )
         }
     }
@@ -1051,15 +978,15 @@ private fun RollingTrendCard(trend: RollingTrendStats) {
 @Composable
 private fun TrendRow(
     label: String,
-    recent: String,
-    previous: String,
-    deltaPercent: Double?
+    comparisonText: String,
+    deltaPercent: Double?,
+    locale: Locale
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val deltaText = when {
         deltaPercent == null -> "-"
-        deltaPercent >= 0.0 -> String.format(Locale.ROOT, "+%.1f%%", deltaPercent)
-        else -> String.format(Locale.ROOT, "%.1f%%", deltaPercent)
+        deltaPercent >= 0.0 -> String.format(locale, "+%.1f%%", deltaPercent)
+        else -> String.format(locale, "%.1f%%", deltaPercent)
     }
 
     Row(
@@ -1070,22 +997,96 @@ private fun TrendRow(
             text = label,
             color = colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
-            modifier = Modifier.weight(1f)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 6.dp)
         )
         Text(
-            text = "$recent / $previous",
+            text = comparisonText,
             color = colorScheme.onSurfaceVariant,
             fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = deltaText,
             color = colorScheme.onSurface,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false
         )
+    }
+}
+
+@Composable
+private fun ProtectionStreakCard(status: ProtectionStreakStatus) {
+    val colorScheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val valueText = if (status.streakDays > 0) {
+        stringResource(R.string.nerd_quota_streak_value_format, status.streakDays)
+    } else {
+        stringResource(R.string.nerd_protection_streak_inactive)
+    }
+
+    NerdCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.nerd_protection_streak_title),
+                    color = colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.nerd_protection_streak_subtitle),
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = valueText,
+                color = colorScheme.onSurface,
+                fontSize = if (status.streakDays > 0) 16.sp else 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        if (status.isInGracePeriod && status.graceRemainingMs > 0L) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.nerd_protection_streak_paused_format,
+                        FocusScheduleEngine.formatRemainingDuration(context, status.graceRemainingMs)
+                    ),
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
     }
 }
 
@@ -1127,7 +1128,9 @@ private fun QuotaStreakCard(streakDays: Int?) {
                 color = colorScheme.onSurface,
                 fontSize = if (streakDays == null) 12.sp else 16.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -1175,6 +1178,7 @@ private fun TimeShareBreakdownCard(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val locale = activeDisplayLocale()
 
     NerdCard {
         Text(
@@ -1195,8 +1199,8 @@ private fun TimeShareBreakdownCard(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 shares.forEach { entry ->
                     val label = targetLabels[entry.target] ?: entry.target.fallbackDisplayName
-                    val durationText = BlockerStatsCalculator.formatDurationCompact(context, entry.timeSeconds)
-                    val pctText = String.format(Locale.ROOT, "%.1f%%", entry.sharePercent)
+                    val durationText = BlockerStatsCalculator.formatDurationReadable(context, entry.timeSeconds)
+                    val pctText = String.format(locale, "%.1f%%", entry.sharePercent)
                     val fraction = (entry.sharePercent / 100.0).toFloat().coerceIn(0f, 1f)
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1234,8 +1238,9 @@ private fun TimeShareBreakdownCard(
 @Composable
 private fun HorizontalProportionBar(fraction: Float) {
     val colorScheme = MaterialTheme.colorScheme
-    val trackColor = colorScheme.surfaceVariant
-    val fillColor = colorScheme.onSurface
+    val tokens = LocalShortBlockerThemeTokens.current
+    val trackColor = tokens.chartTrackColor
+    val fillColor = tokens.chartBarColor
     val borderColor = colorScheme.outlineVariant
 
     Canvas(
@@ -1276,6 +1281,7 @@ private fun UsageTransfersCard(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val locale = activeDisplayLocale()
 
     NerdCard {
         Text(
@@ -1300,17 +1306,28 @@ private fun UsageTransfersCard(
                     } ?: stringResource(R.string.nerd_transfer_source_generic)
                     val subLabel = targetLabels[item.substituteTarget]
                         ?: item.substituteTarget.fallbackDisplayName
-                    val highText = BlockerStatsCalculator.formatDurationCompact(
+                    val highText = BlockerStatsCalculator.formatDurationReadable(
                         context,
                         item.highBlockDaysAvgSeconds.roundToInt()
                     )
-                    val lowText = BlockerStatsCalculator.formatDurationCompact(
-                        context,
-                        item.lowBlockDaysAvgSeconds.roundToInt()
-                    )
-                    val liftText = item.liftRatio?.let {
-                        String.format(Locale.ROOT, "%.2fx", it)
-                    } ?: "-"
+                    val detailText = if (item.liftRatio != null) {
+                        val lowText = BlockerStatsCalculator.formatDurationReadable(
+                            context,
+                            item.lowBlockDaysAvgSeconds.roundToInt()
+                        )
+                        val liftText = String.format(locale, "%.2f", item.liftRatio)
+                        stringResource(
+                            R.string.nerd_transfer_row_format,
+                            highText,
+                            lowText,
+                            liftText
+                        )
+                    } else {
+                        stringResource(
+                            R.string.nerd_transfer_row_zero_base_format,
+                            highText
+                        )
+                    }
 
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -1320,7 +1337,7 @@ private fun UsageTransfersCard(
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = "$sourceLabel -> $subLabel",
@@ -1329,15 +1346,10 @@ private fun UsageTransfersCard(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = stringResource(
-                                    R.string.nerd_transfer_row_format,
-                                    highText,
-                                    lowText,
-                                    liftText
-                                ),
+                                text = detailText,
                                 color = colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
+                                lineHeight = 15.sp
                             )
                         }
                     }
@@ -1345,6 +1357,13 @@ private fun UsageTransfersCard(
             }
         }
     }
+}
+
+@Composable
+private fun activeDisplayLocale(): Locale {
+    val config = LocalConfiguration.current
+    val locales = config.locales
+    return if (!locales.isEmpty) locales[0] else Locale.getDefault()
 }
 
 private fun formatMetricValue(context: Context, value: Int, metric: StatsMetric): String = when (metric) {

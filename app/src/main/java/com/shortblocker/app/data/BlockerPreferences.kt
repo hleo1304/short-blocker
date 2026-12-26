@@ -6,9 +6,10 @@ import java.util.Locale
 
 enum class AppThemeMode(val prefKey: String, val isDark: Boolean) {
     PURE_LIGHT("pure_light", false),
-    OLED_DARK("oled_dark", true),
     E_INK_PAPER("e_ink_paper", false),
-    MINIMAL_SLATE("minimal_slate", true);
+    OLED_DARK("oled_dark", true),
+    MINIMAL_SLATE("minimal_slate", true),
+    DEEP_FOREST("deep_forest", true);
 
     companion object {
         fun fromKey(raw: String?): AppThemeMode {
@@ -55,9 +56,23 @@ class BlockerPreferences internal constructor(
     private val store: StatsStore,
     private val rawPrefs: SharedPreferences? = null,
     private val ownPackageName: String? = null,
-    private val installedLegacyPackages: Set<String> = emptySet(),
-    private val externalUsedLegacyPackages: Set<String> = emptySet()
+    private val installedLegacyPackagesProvider: () -> Set<String> = { emptySet() },
+    private val externalUsedLegacyPackagesProvider: () -> Set<String> = { emptySet() }
 ) {
+
+    internal constructor(
+        store: StatsStore,
+        rawPrefs: SharedPreferences? = null,
+        ownPackageName: String? = null,
+        installedLegacyPackages: Set<String>,
+        externalUsedLegacyPackages: Set<String> = emptySet()
+    ) : this(
+        store = store,
+        rawPrefs = rawPrefs,
+        ownPackageName = ownPackageName,
+        installedLegacyPackagesProvider = { installedLegacyPackages },
+        externalUsedLegacyPackagesProvider = { externalUsedLegacyPackages }
+    )
 
     constructor(context: Context) : this(
         appContext = context.applicationContext ?: context,
@@ -65,27 +80,22 @@ class BlockerPreferences internal constructor(
     )
 
     private constructor(appContext: Context, prefs: SharedPreferences) : this(
-        prefs = prefs,
-        ownPackageName = appContext.packageName,
-        installedLegacyPackages = detectInstalledLegacyGamePackages(appContext),
-        externalUsedLegacyPackages = detectExternalUsedLegacyGamePackages(appContext)
-    )
-
-    private constructor(
-        prefs: SharedPreferences,
-        ownPackageName: String?,
-        installedLegacyPackages: Set<String>,
-        externalUsedLegacyPackages: Set<String>
-    ) : this(
         store = SharedPreferencesStatsStore(prefs),
         rawPrefs = prefs,
-        ownPackageName = ownPackageName,
-        installedLegacyPackages = installedLegacyPackages,
-        externalUsedLegacyPackages = externalUsedLegacyPackages
+        ownPackageName = appContext.packageName,
+        installedLegacyPackagesProvider = { detectInstalledLegacyGamePackages(appContext) },
+        externalUsedLegacyPackagesProvider = { detectExternalUsedLegacyGamePackages(appContext) }
     )
 
     init {
         ensureLegacyGamesMigrated()
+    }
+
+    fun isPassiveStatsTrackingEnabled(): Boolean =
+        getBooleanPref(KEY_PASSIVE_STATS_TRACKING, DEFAULT_PASSIVE_STATS_TRACKING)
+
+    fun setPassiveStatsTrackingEnabled(enabled: Boolean) {
+        putBooleanPref(KEY_PASSIVE_STATS_TRACKING, enabled)
     }
 
     fun hasCompletedOnboarding(): Boolean =
@@ -596,10 +606,33 @@ class BlockerPreferences internal constructor(
         val cleanPkg = packageName.trim()
         val cleanLabel = label.trim()
         if (cleanPkg.isEmpty() || cleanLabel.isEmpty()) return
+        BlockTarget.putCachedMemoryLabel(cleanPkg, cleanLabel)
         val key = "$PREFIX_APP_LABEL$cleanPkg"
         if (store.getString(key, null) == cleanLabel) return
         store.edit {
             putString(key, cleanLabel)
+        }
+    }
+
+    /** Persists multiple app labels in a single batch write, skipping unchanged entries. */
+    fun cacheAppLabels(labels: Map<String, String>) {
+        if (labels.isEmpty()) return
+        val pending = LinkedHashMap<String, String>()
+        for ((rawPkg, rawLabel) in labels) {
+            val cleanPkg = rawPkg.trim()
+            val cleanLabel = rawLabel.trim()
+            if (cleanPkg.isEmpty() || cleanLabel.isEmpty()) continue
+            BlockTarget.putCachedMemoryLabel(cleanPkg, cleanLabel)
+            val key = "$PREFIX_APP_LABEL$cleanPkg"
+            if (store.getString(key, null) != cleanLabel) {
+                pending[key] = cleanLabel
+            }
+        }
+        if (pending.isEmpty()) return
+        store.edit {
+            for ((key, value) in pending) {
+                putString(key, value)
+            }
         }
     }
 
@@ -622,6 +655,9 @@ class BlockerPreferences internal constructor(
     @Synchronized
     private fun ensureLegacyGamesMigrated() {
         if (store.getInt(KEY_LEGACY_GAMES_MIGRATED_V1, 0) == 1) return
+
+        val installedLegacyPackages = installedLegacyPackagesProvider()
+        val externalUsedLegacyPackages = externalUsedLegacyPackagesProvider()
 
         val allKeys = store.allKeys()
         val existingSelected = parsePackageList(store.getString(KEY_SELECTED_APP_PACKAGES, "") ?: "")
@@ -725,6 +761,7 @@ class BlockerPreferences internal constructor(
         const val KEY_APP_CARD_ORDER = "app_card_order"
         const val KEY_BLOCKER_SECTION_ORDER = "blocker_section_order"
         const val KEY_MAIN_TAB_ORDER = "main_tab_order"
+        const val KEY_PASSIVE_STATS_TRACKING = "passive_stats_tracking"
 
         fun isForcedLockStatus(statusKind: TargetCardStatusKind?): Boolean =
             statusKind == TargetCardStatusKind.LOCKED_POMODORO ||
@@ -744,11 +781,12 @@ class BlockerPreferences internal constructor(
         const val KEY_BLOCK_CLASH_ROYALE = "block_clash_royale"
 
         private const val PREFIX_BLOCK_TARGET = "block_"
-        private const val PREFIX_APP_LABEL = "app_label_"
+        const val PREFIX_APP_LABEL = "app_label_"
 
         const val DEFAULT_ENABLED = true
         const val DEFAULT_YOUTUBE_VIDEOS_ENABLED = false
         const val DEFAULT_ONBOARDING_COMPLETED = false
+        const val DEFAULT_PASSIVE_STATS_TRACKING = false
 
         fun targetToggleKey(target: BlockTarget): String = when (target) {
             BlockTarget.InstagramReels -> KEY_BLOCK_INSTAGRAM_REELS

@@ -7,6 +7,7 @@ import com.shortblocker.app.R
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 enum class StatsMetric {
@@ -75,7 +76,8 @@ data class BlockerStatsSnapshot(
     val peakHourByMetric: Map<StatsMetric, Int?> = emptyMap(),
     val lastActivityEpochMsByMetric: Map<StatsMetric, Long?> = emptyMap(),
     val peakHourByTargetAndMetric: Map<BlockTarget, Map<StatsMetric, Int?>> = emptyMap(),
-    val lastActivityEpochMsByTargetAndMetric: Map<BlockTarget, Map<StatsMetric, Long?>> = emptyMap()
+    val lastActivityEpochMsByTargetAndMetric: Map<BlockTarget, Map<StatsMetric, Long?>> = emptyMap(),
+    val hourlyByTargetAndMetric: Map<BlockTarget, Map<StatsMetric, List<Int>>> = emptyMap()
 ) {
     fun todayTotalFor(metric: StatsMetric, targetFilter: BlockTarget? = null): Int {
         if (targetFilter != null) {
@@ -106,12 +108,156 @@ data class BlockerStatsSnapshot(
         return peakHourByMetric[metric] ?: if (metric == StatsMetric.BLOCKS) peakHour else null
     }
 
+    fun peakHourFor(metric: StatsMetric, targets: Collection<BlockTarget>): Int? {
+        if (targets.isEmpty()) return null
+        val combined = IntArray(24)
+        var hasHourlyBuckets = false
+        for (target in targets) {
+            val hours = hourlyByTargetAndMetric[target]?.get(metric)
+            if (hours != null) {
+                hasHourlyBuckets = true
+                for (h in 0 until minOf(24, hours.size)) {
+                    combined[h] += hours[h].coerceAtLeast(0)
+                }
+            }
+        }
+        if (hasHourlyBuckets) {
+            return BlockerStatsCalculator.findPeakHour(combined)
+        }
+        if (targets.size == 1) {
+            return peakHourFor(metric, targets.first())
+        }
+        return null
+    }
+
     fun lastActivityEpochMsFor(metric: StatsMetric, targetFilter: BlockTarget? = null): Long? {
         if (targetFilter != null) {
             return lastActivityEpochMsByTargetAndMetric[targetFilter]?.get(metric)
         }
         return lastActivityEpochMsByMetric[metric]
             ?: if (metric == StatsMetric.BLOCKS) lastBlockedEpochMs else null
+    }
+
+    fun lastActivityEpochMsFor(metric: StatsMetric, targets: Collection<BlockTarget>): Long? {
+        if (targets.isEmpty()) return null
+        return targets.mapNotNull { target ->
+            lastActivityEpochMsByTargetAndMetric[target]?.get(metric)?.takeIf { it > 0L }
+        }.maxOrNull()
+    }
+}
+
+data class ProtectionStreakState(
+    val startDate: LocalDate? = null,
+    val pauseStartedEpochMs: Long = 0L,
+    val lastActiveEpochMs: Long = 0L
+)
+
+data class ProtectionStreakStatus(
+    val streakDays: Int = 0,
+    val isProtectionActive: Boolean = false,
+    val isInGracePeriod: Boolean = false,
+    val graceRemainingMs: Long = 0L
+)
+
+object ProtectionStreakEngine {
+
+    const val GRACE_PERIOD_MS = 30L * 60_000L
+
+    fun transition(
+        current: ProtectionStreakState,
+        isProtectionActive: Boolean,
+        today: LocalDate,
+        nowEpochMs: Long,
+        gracePeriodMs: Long = GRACE_PERIOD_MS
+    ): ProtectionStreakState {
+        val safeNow = nowEpochMs.coerceAtLeast(0L)
+        if (isProtectionActive) {
+            val existingStart = current.startDate
+            if (existingStart == null) {
+                return ProtectionStreakState(
+                    startDate = today,
+                    pauseStartedEpochMs = 0L,
+                    lastActiveEpochMs = safeNow
+                )
+            }
+            if (current.pauseStartedEpochMs > 0L) {
+                val pausedMs = (safeNow - current.pauseStartedEpochMs).coerceAtLeast(0L)
+                return if (pausedMs <= gracePeriodMs) {
+                    ProtectionStreakState(
+                        startDate = if (today.isBefore(existingStart)) today else existingStart,
+                        pauseStartedEpochMs = 0L,
+                        lastActiveEpochMs = maxOf(current.lastActiveEpochMs, safeNow)
+                    )
+                } else {
+                    ProtectionStreakState(
+                        startDate = today,
+                        pauseStartedEpochMs = 0L,
+                        lastActiveEpochMs = safeNow
+                    )
+                }
+            }
+            return ProtectionStreakState(
+                startDate = if (today.isBefore(existingStart)) today else existingStart,
+                pauseStartedEpochMs = 0L,
+                lastActiveEpochMs = maxOf(current.lastActiveEpochMs, safeNow)
+            )
+        }
+
+        // Protection is inactive
+        if (current.startDate == null) {
+            return ProtectionStreakState(
+                startDate = null,
+                pauseStartedEpochMs = 0L,
+                lastActiveEpochMs = current.lastActiveEpochMs
+            )
+        }
+        if (current.pauseStartedEpochMs <= 0L) {
+            return current.copy(pauseStartedEpochMs = safeNow)
+        }
+        val pausedMs = (safeNow - current.pauseStartedEpochMs).coerceAtLeast(0L)
+        return if (pausedMs <= gracePeriodMs) {
+            current
+        } else {
+            ProtectionStreakState(
+                startDate = null,
+                pauseStartedEpochMs = 0L,
+                lastActiveEpochMs = current.lastActiveEpochMs
+            )
+        }
+    }
+
+    fun evaluate(
+        state: ProtectionStreakState,
+        today: LocalDate,
+        nowEpochMs: Long,
+        gracePeriodMs: Long = GRACE_PERIOD_MS
+    ): ProtectionStreakStatus {
+        val start = state.startDate ?: return ProtectionStreakStatus()
+        val days = (ChronoUnit.DAYS.between(start, today).toInt() + 1).coerceAtLeast(1)
+        if (state.pauseStartedEpochMs <= 0L) {
+            return ProtectionStreakStatus(
+                streakDays = days,
+                isProtectionActive = true,
+                isInGracePeriod = false,
+                graceRemainingMs = 0L
+            )
+        }
+        val pausedMs = (nowEpochMs.coerceAtLeast(0L) - state.pauseStartedEpochMs).coerceAtLeast(0L)
+        return if (pausedMs <= gracePeriodMs) {
+            ProtectionStreakStatus(
+                streakDays = days,
+                isProtectionActive = false,
+                isInGracePeriod = true,
+                graceRemainingMs = (gracePeriodMs - pausedMs).coerceAtLeast(0L)
+            )
+        } else {
+            ProtectionStreakStatus(
+                streakDays = 0,
+                isProtectionActive = false,
+                isInGracePeriod = false,
+                graceRemainingMs = 0L
+            )
+        }
     }
 }
 
@@ -123,7 +269,11 @@ data class NerdStatsRawData(
     val sessionCountsByTarget: Map<BlockTarget, Int>,
     val rapidBlockCountGlobal: Int,
     val rapidBlockCountsByTarget: Map<BlockTarget, Int>,
-    val hasHourlyData: Boolean
+    val hasHourlyData: Boolean,
+    val today: LocalDate = snapshot.last7Days.lastOrNull()?.date ?: LocalDate.now(),
+    val quotaHistoryDays: List<DailyStats> = snapshot.last7Days,
+    val trackingStartDate: LocalDate? = null,
+    val protectionStreak: ProtectionStreakStatus = ProtectionStreakStatus()
 )
 
 object BlockerStatsCalculator {
@@ -465,6 +615,67 @@ class BlockerStatsPreferences internal constructor(
         )
     }
 
+    @Synchronized
+    fun recordProtectionState(
+        isProtectionActive: Boolean,
+        today: LocalDate = LocalDate.now(),
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): ProtectionStreakStatus {
+        migrateLegacyGamesIfNeeded()
+        val current = readProtectionStreakState()
+        val updated = ProtectionStreakEngine.transition(
+            current = current,
+            isProtectionActive = isProtectionActive,
+            today = today,
+            nowEpochMs = nowEpochMs
+        )
+        val shouldPersist = updated.startDate != current.startDate ||
+            updated.pauseStartedEpochMs != current.pauseStartedEpochMs ||
+            (updated.lastActiveEpochMs > current.lastActiveEpochMs &&
+                (current.lastActiveEpochMs <= 0L || updated.lastActiveEpochMs - current.lastActiveEpochMs >= 60_000L))
+        if (shouldPersist) {
+            store.edit {
+                if (updated.startDate != null) {
+                    putString(KEY_PROTECTION_STREAK_START_DATE, updated.startDate.toString())
+                } else {
+                    remove(KEY_PROTECTION_STREAK_START_DATE)
+                }
+                if (updated.pauseStartedEpochMs > 0L) {
+                    putLong(KEY_PROTECTION_PAUSE_STARTED_EPOCH_MS, updated.pauseStartedEpochMs)
+                } else {
+                    remove(KEY_PROTECTION_PAUSE_STARTED_EPOCH_MS)
+                }
+                if (updated.lastActiveEpochMs > 0L) {
+                    putLong(KEY_PROTECTION_LAST_ACTIVE_EPOCH_MS, updated.lastActiveEpochMs)
+                } else {
+                    remove(KEY_PROTECTION_LAST_ACTIVE_EPOCH_MS)
+                }
+            }
+        }
+        return ProtectionStreakEngine.evaluate(updated, today, nowEpochMs)
+    }
+
+    @Synchronized
+    fun getProtectionStreakStatus(
+        today: LocalDate = LocalDate.now(),
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): ProtectionStreakStatus {
+        migrateLegacyGamesIfNeeded()
+        return ProtectionStreakEngine.evaluate(readProtectionStreakState(), today, nowEpochMs)
+    }
+
+    private fun readProtectionStreakState(): ProtectionStreakState {
+        val startDate = store.getString(KEY_PROTECTION_STREAK_START_DATE, null)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val pauseStarted = store.getLong(KEY_PROTECTION_PAUSE_STARTED_EPOCH_MS, 0L).coerceAtLeast(0L)
+        val lastActive = store.getLong(KEY_PROTECTION_LAST_ACTIVE_EPOCH_MS, 0L).coerceAtLeast(0L)
+        return ProtectionStreakState(
+            startDate = startDate,
+            pauseStartedEpochMs = pauseStarted,
+            lastActiveEpochMs = lastActive
+        )
+    }
+
     private fun recordMetricActivity(
         metric: StatsMetric,
         target: BlockTarget,
@@ -481,10 +692,8 @@ class BlockerStatsPreferences internal constructor(
         val newDailyValue = saturatingAdd(store.getInt(dailyKey), delta)
 
         val clampedHour = hourOfDay.coerceIn(0, 23)
-        val globalHourKey = globalHourKey(metric, clampedHour)
-        val newGlobalHourValue = saturatingAdd(store.getInt(globalHourKey), delta)
-        val targetHourKey = targetHourKey(metric, target, clampedHour)
-        val newTargetHourValue = saturatingAdd(store.getInt(targetHourKey), delta)
+        val dailyHourKey = dailyHourKey(metric, todayIso, target, clampedHour)
+        val newDailyHourValue = saturatingAdd(store.getInt(dailyHourKey), delta)
 
         val globalLastKey = globalLastActivityKey(metric)
         val targetLastKey = targetLastActivityKey(metric, target)
@@ -503,8 +712,6 @@ class BlockerStatsPreferences internal constructor(
         val shouldIncrementSession = metric == StatsMetric.TIME_SECONDS &&
             nowEpochMs > 0L &&
             (previousTargetLast <= 0L || nowEpochMs - previousTargetLast >= SESSION_GAP_MS)
-        val sessionCountKey = if (shouldIncrementSession) sessionCountKey(target) else null
-        val newSessionCount = sessionCountKey?.let { saturatingAdd(store.getInt(it), 1) }
         val dailySessionKey = if (shouldIncrementSession) dailySessionsKey(todayIso, target) else null
         val newDailySessionCount = dailySessionKey?.let { saturatingAdd(store.getInt(it), 1) }
 
@@ -512,10 +719,13 @@ class BlockerStatsPreferences internal constructor(
             nowEpochMs > 0L &&
             previousTargetLast > 0L &&
             (nowEpochMs - previousTargetLast) in 1L..RAPID_BLOCK_WINDOW_MS
-        val rapidTargetKey = if (shouldIncrementRapidBlock) rapidBlocksTargetKey(target) else null
-        val newRapidTargetCount = rapidTargetKey?.let { saturatingAdd(store.getInt(it), 1) }
-        val newRapidGlobalCount = if (shouldIncrementRapidBlock) {
-            saturatingAdd(store.getInt(KEY_RAPID_BLOCKS_TOTAL), 1)
+        val dailyRapidKey = if (shouldIncrementRapidBlock) dailyRapidBlocksKey(todayIso, target) else null
+        val newDailyRapidCount = dailyRapidKey?.let { saturatingAdd(store.getInt(it), 1) }
+
+        val existingFirstDate = store.getString(KEY_FIRST_ACTIVITY_DATE, null)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val updatedFirstDate = if (existingFirstDate == null || date.isBefore(existingFirstDate)) {
+            todayIso
         } else {
             null
         }
@@ -524,25 +734,21 @@ class BlockerStatsPreferences internal constructor(
 
         store.edit {
             putInt(dailyKey, newDailyValue)
-            putInt(globalHourKey, newGlobalHourValue)
-            putInt(targetHourKey, newTargetHourValue)
+            putInt(dailyHourKey, newDailyHourValue)
             if (newGlobalLast > 0L) {
                 putLong(globalLastKey, newGlobalLast)
             }
             if (newTargetLast > 0L) {
                 putLong(targetLastKey, newTargetLast)
             }
-            if (sessionCountKey != null && newSessionCount != null) {
-                putInt(sessionCountKey, newSessionCount)
-            }
             if (dailySessionKey != null && newDailySessionCount != null) {
                 putInt(dailySessionKey, newDailySessionCount)
             }
-            if (rapidTargetKey != null && newRapidTargetCount != null) {
-                putInt(rapidTargetKey, newRapidTargetCount)
+            if (dailyRapidKey != null && newDailyRapidCount != null) {
+                putInt(dailyRapidKey, newDailyRapidCount)
             }
-            if (newRapidGlobalCount != null) {
-                putInt(KEY_RAPID_BLOCKS_TOTAL, newRapidGlobalCount)
+            if (updatedFirstDate != null) {
+                putString(KEY_FIRST_ACTIVITY_DATE, updatedFirstDate)
             }
             applyPrune(pruneInfo)
         }
@@ -641,39 +847,95 @@ class BlockerStatsPreferences internal constructor(
             )
         }
 
-        val peakHourByMetric = LinkedHashMap<StatsMetric, Int?>(StatsMetric.entries.size)
-        val lastActivityEpochMsByMetric = LinkedHashMap<StatsMetric, Long?>(StatsMetric.entries.size)
-        for (metric in StatsMetric.entries) {
-            val hourCounts = IntArray(24) { hour ->
-                store.getInt(globalHourKey(metric, hour)).coerceAtLeast(0)
-            }
-            peakHourByMetric[metric] = BlockerStatsCalculator.findPeakHour(hourCounts)
-            lastActivityEpochMsByMetric[metric] =
-                store.getLong(globalLastActivityKey(metric), 0L).takeIf { it > 0L }
+        val rollingDateIsos = List(BlockerStatsCalculator.ROLLING_DAYS) { idx ->
+            today.minusDays((BlockerStatsCalculator.ROLLING_DAYS - 1 - idx).toLong()).toString()
         }
+        val allStoreKeys = store.allKeys()
+        val hasAnyDailyHourKeys = allStoreKeys.any { isDailyHourKey(it) }
 
+        val hourlyByTargetAndMetric =
+            LinkedHashMap<BlockTarget, Map<StatsMetric, List<Int>>>(targets.size)
         val peakHourByTargetAndMetric =
             LinkedHashMap<BlockTarget, Map<StatsMetric, Int?>>(targets.size)
         val lastActivityEpochMsByTargetAndMetric =
             LinkedHashMap<BlockTarget, Map<StatsMetric, Long?>>(targets.size)
+
+        val globalHourTotals = LinkedHashMap<StatsMetric, IntArray>(StatsMetric.entries.size)
+        for (metric in StatsMetric.entries) {
+            globalHourTotals[metric] = IntArray(24)
+        }
+
         for (target in targets) {
+            val targetPeriod = byTarget.getValue(target)
+            val targetHourly = LinkedHashMap<StatsMetric, List<Int>>(StatsMetric.entries.size)
             val targetPeaks = LinkedHashMap<StatsMetric, Int?>(StatsMetric.entries.size)
             val targetLasts = LinkedHashMap<StatsMetric, Long?>(StatsMetric.entries.size)
+
             for (metric in StatsMetric.entries) {
                 if (metric == StatsMetric.SCROLLS && !target.supportsScrolls) {
+                    targetHourly[metric] = List(24) { 0 }
                     targetPeaks[metric] = null
                     targetLasts[metric] = null
                     continue
                 }
-                val hourCounts = IntArray(24) { hour ->
-                    store.getInt(targetHourKey(metric, target, hour)).coerceAtLeast(0)
+                val hourCounts = IntArray(24)
+                var rollingSum = 0
+                for (iso in rollingDateIsos) {
+                    for (hour in 0..23) {
+                        val v = store.getInt(dailyHourKey(metric, iso, target, hour)).coerceAtLeast(0)
+                        if (v > 0) {
+                            hourCounts[hour] = saturatingAdd(hourCounts[hour], v)
+                            rollingSum = saturatingAdd(rollingSum, v)
+                        }
+                    }
                 }
+                // Legacy fallback only when no rolling daily hourly data exists for this target/metric
+                // and the target still has activity inside the current 7-day window.
+                if (rollingSum == 0 && targetPeriod.weekFor(metric) > 0) {
+                    val prefix = dailyHourPrefix(metric)
+                    val hasTargetDailyHourKeys = allStoreKeys.any { k ->
+                        k.startsWith(prefix) &&
+                            extractDailyHourTargetKey(k.removePrefix(prefix)) == target.key
+                    }
+                    if (!hasTargetDailyHourKeys) {
+                        for (hour in 0..23) {
+                            hourCounts[hour] = store.getInt(targetHourKey(metric, target, hour)).coerceAtLeast(0)
+                        }
+                    }
+                }
+
+                val globalBucket = globalHourTotals.getValue(metric)
+                for (hour in 0..23) {
+                    globalBucket[hour] = saturatingAdd(globalBucket[hour], hourCounts[hour])
+                }
+
+                targetHourly[metric] = hourCounts.toList()
                 targetPeaks[metric] = BlockerStatsCalculator.findPeakHour(hourCounts)
                 targetLasts[metric] =
                     store.getLong(targetLastActivityKey(metric, target), 0L).takeIf { it > 0L }
             }
+            hourlyByTargetAndMetric[target] = targetHourly
             peakHourByTargetAndMetric[target] = targetPeaks
             lastActivityEpochMsByTargetAndMetric[target] = targetLasts
+        }
+
+        val peakHourByMetric = LinkedHashMap<StatsMetric, Int?>(StatsMetric.entries.size)
+        val lastActivityEpochMsByMetric = LinkedHashMap<StatsMetric, Long?>(StatsMetric.entries.size)
+        for (metric in StatsMetric.entries) {
+            val globalBucket = globalHourTotals.getValue(metric)
+            val weekTotal = when (metric) {
+                StatsMetric.BLOCKS -> weekBlocksTotal
+                StatsMetric.TIME_SECONDS -> weekTimeSecondsTotal
+                StatsMetric.SCROLLS -> weekScrollsTotal
+            }
+            if (globalBucket.all { it == 0 } && !hasAnyDailyHourKeys && weekTotal > 0) {
+                for (hour in 0..23) {
+                    globalBucket[hour] = store.getInt(globalHourKey(metric, hour)).coerceAtLeast(0)
+                }
+            }
+            peakHourByMetric[metric] = BlockerStatsCalculator.findPeakHour(globalBucket)
+            lastActivityEpochMsByMetric[metric] =
+                store.getLong(globalLastActivityKey(metric), 0L).takeIf { it > 0L }
         }
 
         val peakHour = peakHourByMetric[StatsMetric.BLOCKS]
@@ -693,70 +955,116 @@ class BlockerStatsPreferences internal constructor(
             peakHourByMetric = peakHourByMetric,
             lastActivityEpochMsByMetric = lastActivityEpochMsByMetric,
             peakHourByTargetAndMetric = peakHourByTargetAndMetric,
-            lastActivityEpochMsByTargetAndMetric = lastActivityEpochMsByTargetAndMetric
+            lastActivityEpochMsByTargetAndMetric = lastActivityEpochMsByTargetAndMetric,
+            hourlyByTargetAndMetric = hourlyByTargetAndMetric
         )
     }
 
     @Synchronized
     fun getNerdStatsRawData(
         today: LocalDate = LocalDate.now(),
-        configuredTargets: Collection<BlockTarget> = BlockTarget.builtInSpecialTargets
+        configuredTargets: Collection<BlockTarget> = BlockTarget.builtInSpecialTargets,
+        nowEpochMs: Long = System.currentTimeMillis()
     ): NerdStatsRawData {
         val snapshot = getSnapshot(today = today, configuredTargets = configuredTargets)
         val targets = resolveEffectiveTargets(configuredTargets)
-
-        val globalHourlyByMetric = LinkedHashMap<StatsMetric, List<Int>>(StatsMetric.entries.size)
-        var hasHourlyData = false
-        for (metric in StatsMetric.entries) {
-            val hours = List(24) { hour ->
-                store.getInt(globalHourKey(metric, hour)).coerceAtLeast(0)
-            }
-            if (hours.any { it > 0 }) {
-                hasHourlyData = true
-            }
-            globalHourlyByMetric[metric] = hours
-        }
+        val allStoreKeys = store.allKeys()
+        val hasAnyDailyHourKeys = allStoreKeys.any { isDailyHourKey(it) }
+        val hasAnyDailySessionKeys = allStoreKeys.any { it.startsWith(PREFIX_DAILY_SESSIONS) }
+        val hasAnyDailyRapidKeys = allStoreKeys.any { it.startsWith(PREFIX_DAILY_RAPID_BLOCKS) }
 
         val targetHourlyByMetric = LinkedHashMap<BlockTarget, Map<StatsMetric, List<Int>>>(targets.size)
+        val globalHourAccumulators = LinkedHashMap<StatsMetric, IntArray>(StatsMetric.entries.size)
+        for (metric in StatsMetric.entries) {
+            globalHourAccumulators[metric] = IntArray(24)
+        }
+
         val sessionCountsByTarget = LinkedHashMap<BlockTarget, Int>(targets.size)
         val rapidBlockCountsByTarget = LinkedHashMap<BlockTarget, Int>(targets.size)
+        var hasHourlyData = false
 
         for (target in targets) {
+            val snapshotHourly = snapshot.hourlyByTargetAndMetric[target]
             val perMetric = LinkedHashMap<StatsMetric, List<Int>>(StatsMetric.entries.size)
             for (metric in StatsMetric.entries) {
-                val hours = if (metric == StatsMetric.SCROLLS && !target.supportsScrolls) {
-                    List(24) { 0 }
-                } else {
-                    List(24) { hour ->
-                        store.getInt(targetHourKey(metric, target, hour)).coerceAtLeast(0)
-                    }
-                }
+                val hours = snapshotHourly?.get(metric) ?: List(24) { 0 }
                 if (hours.any { it > 0 }) {
                     hasHourlyData = true
+                    val acc = globalHourAccumulators.getValue(metric)
+                    for (h in 0 until minOf(24, hours.size)) {
+                        acc[h] = saturatingAdd(acc[h], hours[h])
+                    }
                 }
                 perMetric[metric] = hours
             }
             targetHourlyByMetric[target] = perMetric
 
             var rollingSessions = 0
+            var rollingRapid = 0
             for (offset in (BlockerStatsCalculator.ROLLING_DAYS - 1) downTo 0) {
                 val iso = today.minusDays(offset.toLong()).toString()
                 rollingSessions = saturatingAdd(
                     rollingSessions,
                     store.getInt(dailySessionsKey(iso, target)).coerceAtLeast(0)
                 )
+                rollingRapid = saturatingAdd(
+                    rollingRapid,
+                    store.getInt(dailyRapidBlocksKey(iso, target)).coerceAtLeast(0)
+                )
             }
+            val weekTime = snapshot.byTarget[target]?.weekTimeSeconds ?: 0
+            val weekBlocks = snapshot.byTarget[target]?.weekBlocks ?: 0
             val sessionCount = if (rollingSessions > 0) {
                 rollingSessions
+            } else if (weekTime > 0) {
+                if (!hasAnyDailyHourKeys && !hasAnyDailySessionKeys) {
+                    store.getInt(sessionCountKey(target)).coerceAtLeast(0)
+                } else {
+                    1
+                }
             } else {
-                store.getInt(sessionCountKey(target)).coerceAtLeast(0)
+                0
+            }
+            val rapidCount = if (rollingRapid > 0) {
+                rollingRapid
+            } else if (!hasAnyDailyHourKeys && !hasAnyDailyRapidKeys && weekBlocks > 0) {
+                store.getInt(rapidBlocksTargetKey(target)).coerceAtLeast(0)
+            } else {
+                0
             }
             sessionCountsByTarget[target] = sessionCount
-            rapidBlockCountsByTarget[target] =
-                store.getInt(rapidBlocksTargetKey(target)).coerceAtLeast(0)
+            rapidBlockCountsByTarget[target] = rapidCount
         }
 
-        val rapidBlockCountGlobal = store.getInt(KEY_RAPID_BLOCKS_TOTAL).coerceAtLeast(0)
+        val globalHourlyByMetric = LinkedHashMap<StatsMetric, List<Int>>(StatsMetric.entries.size)
+        for (metric in StatsMetric.entries) {
+            val hours = globalHourAccumulators.getValue(metric).toList()
+            if (hours.any { it > 0 }) {
+                hasHourlyData = true
+            }
+            globalHourlyByMetric[metric] = hours
+        }
+
+        val rapidBlockCountGlobal = if (rapidBlockCountsByTarget.values.any { it > 0 }) {
+            rapidBlockCountsByTarget.values.fold(0) { acc, v -> saturatingAdd(acc, v) }
+        } else if (!hasAnyDailyHourKeys && !hasAnyDailyRapidKeys && snapshot.weekBlocksTotal > 0) {
+            store.getInt(KEY_RAPID_BLOCKS_TOTAL).coerceAtLeast(0)
+        } else {
+            0
+        }
+
+        val quotaHistoryDays = buildQuotaHistoryDays(today, targets, snapshot.last7Days)
+        val protectionState = readProtectionStreakState()
+        val protectionStreak = ProtectionStreakEngine.evaluate(protectionState, today, nowEpochMs)
+        val firstActivityDate = store.getString(KEY_FIRST_ACTIVITY_DATE, null)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val earliestArchiveDate = parseQuotaTimeArchive(store.getString(KEY_QUOTA_TIME_ARCHIVE, null))
+            .keys.minOrNull()
+        val trackingStartDate = listOfNotNull(
+            firstActivityDate,
+            earliestArchiveDate,
+            protectionState.startDate
+        ).minOrNull()
 
         return NerdStatsRawData(
             snapshot = snapshot,
@@ -766,8 +1074,62 @@ class BlockerStatsPreferences internal constructor(
             sessionCountsByTarget = sessionCountsByTarget,
             rapidBlockCountGlobal = rapidBlockCountGlobal,
             rapidBlockCountsByTarget = rapidBlockCountsByTarget,
-            hasHourlyData = hasHourlyData
+            hasHourlyData = hasHourlyData,
+            today = today,
+            quotaHistoryDays = quotaHistoryDays,
+            trackingStartDate = trackingStartDate,
+            protectionStreak = protectionStreak
         )
+    }
+
+    private fun buildQuotaHistoryDays(
+        today: LocalDate,
+        targets: List<BlockTarget>,
+        last7Days: List<DailyStats>
+    ): List<DailyStats> {
+        val archivedTimeByDate = parseQuotaTimeArchive(store.getString(KEY_QUOTA_TIME_ARCHIVE, null))
+        val firstActivityDate = store.getString(KEY_FIRST_ACTIVITY_DATE, null)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val protectionStartDate = readProtectionStreakState().startDate
+        val sevenDayStart = today.minusDays((BlockerStatsCalculator.ROLLING_DAYS - 1).toLong())
+        val oldestAllowed = today.minusDays(MAX_QUOTA_ARCHIVE_DAYS.toLong())
+
+        val candidateStarts = ArrayList<LocalDate>(4)
+        candidateStarts.add(sevenDayStart)
+        archivedTimeByDate.keys.minOrNull()?.let { candidateStarts.add(it) }
+        if (firstActivityDate != null && !firstActivityDate.isAfter(today)) {
+            candidateStarts.add(firstActivityDate)
+        }
+        if (protectionStartDate != null && !protectionStartDate.isAfter(today)) {
+            candidateStarts.add(protectionStartDate)
+        }
+        val effectiveStart = candidateStarts.min().let { if (it.isBefore(oldestAllowed)) oldestAllowed else it }
+        if (!effectiveStart.isBefore(sevenDayStart)) {
+            return last7Days
+        }
+
+        val last7ByDate = last7Days.associateBy { it.date }
+        val result = ArrayList<DailyStats>()
+        var cursor = effectiveStart
+        while (!cursor.isAfter(today)) {
+            val recent = last7ByDate[cursor]
+            if (recent != null) {
+                result.add(recent)
+            } else {
+                val archivedForDay = archivedTimeByDate[cursor].orEmpty()
+                val dayMap = LinkedHashMap<BlockTarget, DailyTargetMetrics>(targets.size)
+                val iso = cursor.toString()
+                for (target in targets) {
+                    val directTime = store.getInt(dailyTimeKey(iso, target), 0).coerceAtLeast(0)
+                    val archivedTime = archivedForDay[target] ?: 0
+                    val timeSec = maxOf(directTime, archivedTime)
+                    dayMap[target] = DailyTargetMetrics(timeSeconds = timeSec)
+                }
+                result.add(DailyStats(date = cursor, byTarget = dayMap))
+            }
+            cursor = cursor.plusDays(1)
+        }
+        return result
     }
 
     @Synchronized
@@ -811,29 +1173,17 @@ class BlockerStatsPreferences internal constructor(
                 key.startsWith(PREFIX_DAILY_SESSIONS) ->
                     key.removePrefix(PREFIX_DAILY_SESSIONS).substringAfter('_', missingDelimiterValue = "")
 
-                key.startsWith(PREFIX_SESSION_COUNT) ->
-                    key.removePrefix(PREFIX_SESSION_COUNT)
+                key.startsWith(PREFIX_DAILY_RAPID_BLOCKS) ->
+                    key.removePrefix(PREFIX_DAILY_RAPID_BLOCKS).substringAfter('_', missingDelimiterValue = "")
 
-                key.startsWith(PREFIX_RAPID_BLOCKS) && key != KEY_RAPID_BLOCKS_TOTAL ->
-                    key.removePrefix(PREFIX_RAPID_BLOCKS)
+                key.startsWith(PREFIX_DAILY_HOUR_BLOCKS) ->
+                    extractDailyHourTargetKey(key.removePrefix(PREFIX_DAILY_HOUR_BLOCKS))
 
-                key.startsWith(PREFIX_HOUR_BLOCKS) ->
-                    extractHourTargetKey(key.removePrefix(PREFIX_HOUR_BLOCKS))
+                key.startsWith(PREFIX_DAILY_HOUR_TIME) ->
+                    extractDailyHourTargetKey(key.removePrefix(PREFIX_DAILY_HOUR_TIME))
 
-                key.startsWith(PREFIX_HOUR_TIME) ->
-                    extractHourTargetKey(key.removePrefix(PREFIX_HOUR_TIME))
-
-                key.startsWith(PREFIX_HOUR_SCROLLS) ->
-                    extractHourTargetKey(key.removePrefix(PREFIX_HOUR_SCROLLS))
-
-                key.startsWith(PREFIX_LAST_BLOCKED_TARGET) && key.endsWith(SUFFIX_EPOCH_MS) && key != KEY_LAST_BLOCKED_EPOCH_MS ->
-                    key.removePrefix(PREFIX_LAST_BLOCKED_TARGET).removeSuffix(SUFFIX_EPOCH_MS)
-
-                key.startsWith(PREFIX_LAST_TIME_TARGET) && key.endsWith(SUFFIX_EPOCH_MS) && key != KEY_LAST_TIME_EPOCH_MS ->
-                    key.removePrefix(PREFIX_LAST_TIME_TARGET).removeSuffix(SUFFIX_EPOCH_MS)
-
-                key.startsWith(PREFIX_LAST_SCROLL_TARGET) && key.endsWith(SUFFIX_EPOCH_MS) && key != KEY_LAST_SCROLL_EPOCH_MS ->
-                    key.removePrefix(PREFIX_LAST_SCROLL_TARGET).removeSuffix(SUFFIX_EPOCH_MS)
+                key.startsWith(PREFIX_DAILY_HOUR_SCROLLS) ->
+                    extractDailyHourTargetKey(key.removePrefix(PREFIX_DAILY_HOUR_SCROLLS))
 
                 else -> null
             }
@@ -842,6 +1192,12 @@ class BlockerStatsPreferences internal constructor(
             }
         }
         return found
+    }
+
+    private fun extractDailyHourTargetKey(remainder: String): String? {
+        val afterDate = remainder.substringAfter('_', missingDelimiterValue = "")
+        if (afterDate.isEmpty()) return null
+        return extractHourTargetKey(afterDate)
     }
 
     private fun extractHourTargetKey(remainder: String): String? {
@@ -948,7 +1304,8 @@ class BlockerStatsPreferences internal constructor(
 
     private data class PrunePlan(
         val pruneDateIso: String?,
-        val staleKeys: List<String>
+        val staleKeys: List<String>,
+        val updatedQuotaArchive: String? = null
     )
 
     private fun preparePrune(date: LocalDate): PrunePlan {
@@ -963,7 +1320,37 @@ class BlockerStatsPreferences internal constructor(
         }
         val cutoffDate = date.minusDays((BlockerStatsCalculator.ROLLING_DAYS - 1).toLong())
         val staleKeys = store.allKeys().filter { key -> isStaleDailyKey(key, cutoffDate) }
-        return PrunePlan(pruneDateIso = todayIso, staleKeys = staleKeys)
+
+        // Preserve daily time totals in the compact quota archive before pruning daily_time_* keys.
+        val archiveEntries = parseQuotaTimeArchive(store.getString(KEY_QUOTA_TIME_ARCHIVE, null))
+        var archiveModified = false
+        for (staleKey in staleKeys) {
+            if (!staleKey.startsWith(PREFIX_DAILY_TIME)) continue
+            val rem = staleKey.removePrefix(PREFIX_DAILY_TIME)
+            val datePart = rem.substringBefore('_')
+            val targetKey = rem.substringAfter('_', missingDelimiterValue = "")
+            val parsedDate = runCatching { LocalDate.parse(datePart) }.getOrNull() ?: continue
+            val target = BlockTarget.fromKey(targetKey) ?: continue
+            val timeSec = store.getInt(staleKey, 0).coerceAtLeast(0)
+            if (timeSec > 0) {
+                val dayMap = archiveEntries.getOrPut(parsedDate) { LinkedHashMap() }
+                dayMap[target] = maxOf(dayMap[target] ?: 0, timeSec)
+                archiveModified = true
+            }
+        }
+        val archiveCutoff = date.minusDays(MAX_QUOTA_ARCHIVE_DAYS.toLong())
+        val removedOldArchive = archiveEntries.keys.removeAll { it.isBefore(archiveCutoff) }
+        val updatedArchive = if (archiveModified || removedOldArchive) {
+            serializeQuotaTimeArchive(archiveEntries)
+        } else {
+            null
+        }
+
+        return PrunePlan(
+            pruneDateIso = todayIso,
+            staleKeys = staleKeys,
+            updatedQuotaArchive = updatedArchive
+        )
     }
 
     private fun StatsStoreEditor.applyPrune(plan: PrunePlan) {
@@ -971,6 +1358,14 @@ class BlockerStatsPreferences internal constructor(
         putString(KEY_LAST_PRUNE_DATE, pruneDate)
         for (staleKey in plan.staleKeys) {
             remove(staleKey)
+        }
+        val archive = plan.updatedQuotaArchive
+        if (archive != null) {
+            if (archive.isEmpty()) {
+                remove(KEY_QUOTA_TIME_ARCHIVE)
+            } else {
+                putString(KEY_QUOTA_TIME_ARCHIVE, archive)
+            }
         }
     }
 
@@ -988,6 +1383,18 @@ class BlockerStatsPreferences internal constructor(
             key.startsWith(PREFIX_DAILY_SESSIONS) ->
                 key.removePrefix(PREFIX_DAILY_SESSIONS).substringBefore('_')
 
+            key.startsWith(PREFIX_DAILY_RAPID_BLOCKS) ->
+                key.removePrefix(PREFIX_DAILY_RAPID_BLOCKS).substringBefore('_')
+
+            key.startsWith(PREFIX_DAILY_HOUR_BLOCKS) ->
+                key.removePrefix(PREFIX_DAILY_HOUR_BLOCKS).substringBefore('_')
+
+            key.startsWith(PREFIX_DAILY_HOUR_TIME) ->
+                key.removePrefix(PREFIX_DAILY_HOUR_TIME).substringBefore('_')
+
+            key.startsWith(PREFIX_DAILY_HOUR_SCROLLS) ->
+                key.removePrefix(PREFIX_DAILY_HOUR_SCROLLS).substringBefore('_')
+
             key.startsWith(PREFIX_LEGACY_DAILY_SHORTS) ->
                 key.removePrefix(PREFIX_LEGACY_DAILY_SHORTS)
 
@@ -997,20 +1404,77 @@ class BlockerStatsPreferences internal constructor(
         return parsed == null || parsed.isBefore(cutoffDate)
     }
 
+    private fun isDailyHourKey(key: String): Boolean =
+        key.startsWith(PREFIX_DAILY_HOUR_BLOCKS) ||
+            key.startsWith(PREFIX_DAILY_HOUR_TIME) ||
+            key.startsWith(PREFIX_DAILY_HOUR_SCROLLS)
+
+    private fun parseQuotaTimeArchive(raw: String?): LinkedHashMap<LocalDate, LinkedHashMap<BlockTarget, Int>> {
+        val result = LinkedHashMap<LocalDate, LinkedHashMap<BlockTarget, Int>>()
+        if (raw.isNullOrBlank()) return result
+        for (line in raw.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            val sep = trimmed.indexOf('|')
+            if (sep <= 0) continue
+            val date = runCatching { LocalDate.parse(trimmed.substring(0, sep)) }.getOrNull() ?: continue
+            val payload = trimmed.substring(sep + 1)
+            val dayMap = result.getOrPut(date) { LinkedHashMap() }
+            if (payload.isNotBlank()) {
+                for (entry in payload.split(',')) {
+                    val eq = entry.lastIndexOf('=')
+                    if (eq <= 0) continue
+                    val target = BlockTarget.fromKey(entry.substring(0, eq)) ?: continue
+                    val sec = entry.substring(eq + 1).toIntOrNull()?.coerceAtLeast(0) ?: continue
+                    if (sec > 0) {
+                        dayMap[target] = maxOf(dayMap[target] ?: 0, sec)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun serializeQuotaTimeArchive(
+        archive: Map<LocalDate, Map<BlockTarget, Int>>
+    ): String = archive.entries
+        .sortedBy { it.key }
+        .mapNotNull { (date, targetMap) ->
+            val nonZero = targetMap.entries
+                .filter { it.value > 0 }
+                .sortedBy { it.key.key }
+            if (nonZero.isEmpty()) {
+                null
+            } else {
+                "$date|" + nonZero.joinToString(",") { (target, sec) -> "${target.key}=$sec" }
+            }
+        }
+        .joinToString("\n")
+
     companion object {
         const val PREFS_NAME = "short_blocker_stats_prefs"
         const val SESSION_GAP_MS = 60_000L
         const val RAPID_BLOCK_WINDOW_MS = 5 * 60_000L
+        const val MAX_QUOTA_ARCHIVE_DAYS = 365
         private const val KEY_LEGACY_GAMES_MIGRATED_V1 = "legacy_games_migrated_v1"
         private const val KEY_LAST_BLOCKED_EPOCH_MS = "last_blocked_epoch_ms"
         private const val KEY_LAST_TIME_EPOCH_MS = "last_time_epoch_ms"
         private const val KEY_LAST_SCROLL_EPOCH_MS = "last_scroll_epoch_ms"
         private const val KEY_LAST_PRUNE_DATE = "last_prune_date"
         private const val KEY_RAPID_BLOCKS_TOTAL = "rapid_blocks_total"
+        private const val KEY_QUOTA_TIME_ARCHIVE = "quota_time_archive_v1"
+        private const val KEY_FIRST_ACTIVITY_DATE = "first_activity_date"
+        private const val KEY_PROTECTION_STREAK_START_DATE = "protection_streak_start_date"
+        private const val KEY_PROTECTION_PAUSE_STARTED_EPOCH_MS = "protection_pause_started_epoch_ms"
+        private const val KEY_PROTECTION_LAST_ACTIVE_EPOCH_MS = "protection_last_active_epoch_ms"
         private const val PREFIX_DAILY_BLOCKS = "daily_blocks_"
         private const val PREFIX_DAILY_TIME = "daily_time_"
         private const val PREFIX_DAILY_SCROLLS = "daily_scrolls_"
         private const val PREFIX_DAILY_SESSIONS = "daily_sessions_"
+        private const val PREFIX_DAILY_RAPID_BLOCKS = "daily_rapid_blocks_"
+        private const val PREFIX_DAILY_HOUR_BLOCKS = "daily_hour_blocks_"
+        private const val PREFIX_DAILY_HOUR_TIME = "daily_hour_time_"
+        private const val PREFIX_DAILY_HOUR_SCROLLS = "daily_hour_scrolls_"
         private const val PREFIX_SESSION_COUNT = "session_count_"
         private const val PREFIX_RAPID_BLOCKS = "rapid_blocks_"
         private const val PREFIX_LEGACY_DAILY_SHORTS = "daily_shorts_"
@@ -1046,6 +1510,22 @@ class BlockerStatsPreferences internal constructor(
 
         private fun dailySessionsKey(isoDate: String, target: BlockTarget): String =
             "$PREFIX_DAILY_SESSIONS${isoDate}_${target.key}"
+
+        private fun dailyRapidBlocksKey(isoDate: String, target: BlockTarget): String =
+            "$PREFIX_DAILY_RAPID_BLOCKS${isoDate}_${target.key}"
+
+        private fun dailyHourPrefix(metric: StatsMetric): String = when (metric) {
+            StatsMetric.BLOCKS -> PREFIX_DAILY_HOUR_BLOCKS
+            StatsMetric.TIME_SECONDS -> PREFIX_DAILY_HOUR_TIME
+            StatsMetric.SCROLLS -> PREFIX_DAILY_HOUR_SCROLLS
+        }
+
+        private fun dailyHourKey(
+            metric: StatsMetric,
+            isoDate: String,
+            target: BlockTarget,
+            hour: Int
+        ): String = "${dailyHourPrefix(metric)}${isoDate}_${target.key}_$hour"
 
         private fun sessionCountKey(target: BlockTarget): String =
             "$PREFIX_SESSION_COUNT${target.key}"

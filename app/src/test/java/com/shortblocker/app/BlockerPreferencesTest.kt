@@ -17,6 +17,8 @@ class BlockerPreferencesTest {
 
     private class InMemoryPrefsStore : StatsStore {
         private val data = LinkedHashMap<String, Any>()
+        var editCount: Int = 0
+            private set
 
         override fun getInt(key: String, defaultValue: Int): Int =
             (data[key] as? Int) ?: defaultValue
@@ -30,6 +32,7 @@ class BlockerPreferencesTest {
         override fun allKeys(): Set<String> = data.keys.toSet()
 
         override fun edit(block: StatsStoreEditor.() -> Unit) {
+            editCount += 1
             val editor = object : StatsStoreEditor {
                 override fun putInt(key: String, value: Int) {
                     data[key] = value
@@ -227,5 +230,89 @@ class BlockerPreferencesTest {
 
         prefs.setLanguageOverride(null)
         assertNull(prefs.getLanguageOverride())
+    }
+
+    @Test
+    fun lazyLegacyMigration_skipsExternalDetectionOnceMigratedAndBatchesAppLabelCaching() {
+        val store = InMemoryPrefsStore()
+        var installedCalls = 0
+        var externalCalls = 0
+
+        // First construction (not yet migrated): providers run exactly once
+        val first = BlockerPreferences(
+            store = store,
+            ownPackageName = "com.shortblocker.app",
+            installedLegacyPackagesProvider = {
+                installedCalls += 1
+                setOf(BlockTarget.PACKAGE_BRAWL_STARS)
+            },
+            externalUsedLegacyPackagesProvider = {
+                externalCalls += 1
+                emptySet()
+            }
+        )
+        assertEquals(1, installedCalls)
+        assertEquals(1, externalCalls)
+        assertTrue(first.isAppSelected(BlockTarget.PACKAGE_BRAWL_STARS))
+
+        // Subsequent constructions (already migrated): providers MUST NOT be invoked at all
+        repeat(5) {
+            BlockerPreferences(
+                store = store,
+                ownPackageName = "com.shortblocker.app",
+                installedLegacyPackagesProvider = {
+                    installedCalls += 1
+                    error("Must not query installed legacy packages after migration")
+                },
+                externalUsedLegacyPackagesProvider = {
+                    externalCalls += 1
+                    error("Must not scan external prefs after migration")
+                }
+            )
+        }
+        assertEquals(1, installedCalls)
+        assertEquals(1, externalCalls)
+
+        // Batch label caching persists multiple labels in a single edit() and skips identical re-writes
+        val editsBefore = store.editCount
+        first.cacheAppLabels(
+            mapOf(
+                "com.whatsapp" to "WhatsApp",
+                "com.discord" to "Discord",
+                "com.reddit.frontpage" to "Reddit"
+            )
+        )
+        assertEquals(editsBefore + 1, store.editCount)
+        assertEquals("WhatsApp", first.getCachedAppLabel("com.whatsapp"))
+        assertEquals("Discord", first.getCachedAppLabel("com.discord"))
+        assertEquals("Reddit", first.getCachedAppLabel("com.reddit.frontpage"))
+
+        // Calling again with identical values performs 0 writes
+        first.cacheAppLabels(
+            mapOf(
+                "com.whatsapp" to "WhatsApp",
+                "com.discord" to "Discord"
+            )
+        )
+        assertEquals(editsBefore + 1, store.editCount)
+    }
+
+    @Test
+    fun passiveStatsTracking_defaultsToFalsePersistsAndSurvivesDisplayReset() {
+        val store = InMemoryPrefsStore()
+        val prefs = BlockerPreferences(store)
+
+        assertFalse(prefs.isPassiveStatsTrackingEnabled())
+
+        prefs.setPassiveStatsTrackingEnabled(true)
+        assertTrue(prefs.isPassiveStatsTrackingEnabled())
+        assertTrue(BlockerPreferences(store).isPassiveStatsTrackingEnabled())
+
+        // Display customization reset must not wipe passive tracking preference
+        prefs.resetDisplayCustomization()
+        assertTrue(prefs.isPassiveStatsTrackingEnabled())
+
+        prefs.setPassiveStatsTrackingEnabled(false)
+        assertFalse(prefs.isPassiveStatsTrackingEnabled())
     }
 }

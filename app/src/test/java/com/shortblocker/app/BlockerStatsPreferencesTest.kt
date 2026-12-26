@@ -444,4 +444,93 @@ class BlockerStatsPreferencesTest {
         assertEquals(0, snap.todayScrollsTotal)
         assertEquals(0, snap.weekScrollsTotal)
     }
+
+    @Test
+    fun hourlyBucketsAndRapidBursts_enforceRolling7DayWindowAndFilterHiddenTargets() {
+        val store = InMemoryStatsStore()
+        val stats = BlockerStatsPreferences(store)
+        val today = LocalDate.of(2026, 12, 20)
+        val eightDaysBack = today.minusDays(7) // outside 7-day rolling window
+        val yesterday = today.minusDays(1)
+        val tOld = 1_700_000_000_000L
+        val tYesterday = tOld + 6L * 86_400_000L
+        val tToday = tOld + 7L * 86_400_000L
+
+        // Old data (outside 7d): hour 9, 1 rapid burst (30s apart), 100 scrolls
+        stats.recordBlock(BlockTarget.InstagramReels, date = eightDaysBack, hourOfDay = 9, nowEpochMs = tOld)
+        stats.recordBlock(BlockTarget.InstagramReels, date = eightDaysBack, hourOfDay = 9, nowEpochMs = tOld + 30_000L)
+        stats.recordScroll(BlockTarget.InstagramReels, count = 100, date = eightDaysBack, hourOfDay = 9, nowEpochMs = tOld + 40_000L)
+        stats.recordTimeSeconds(BlockTarget.InstagramReels, deltaSeconds = 500, date = eightDaysBack, hourOfDay = 9, nowEpochMs = tOld + 50_000L)
+
+        // Recent data (inside 7d):
+        // InstagramReels peaks at hour 10 (3 blocks: 1 rapid burst yesterday + 1 standalone block today at tToday + 50_000L)
+        stats.recordBlock(BlockTarget.InstagramReels, date = yesterday, hourOfDay = 10, nowEpochMs = tYesterday)
+        stats.recordBlock(BlockTarget.InstagramReels, date = yesterday, hourOfDay = 10, nowEpochMs = tYesterday + 20_000L) // rapid burst!
+        stats.recordBlock(BlockTarget.InstagramReels, date = today, hourOfDay = 10, nowEpochMs = tToday + 50_000L)
+        stats.recordScroll(BlockTarget.InstagramReels, count = 25, date = today, hourOfDay = 10, nowEpochMs = tToday + 50_000L)
+
+        // TikTok and YouTube Shorts peak together at hour 21 (2 + 2 = 4 blocks at 21h, > 10 min apart -> not rapid)
+        stats.recordBlock(BlockTarget.TikTok, date = yesterday, hourOfDay = 21, nowEpochMs = tYesterday + 10_000L)
+        stats.recordBlock(BlockTarget.TikTok, date = today, hourOfDay = 21, nowEpochMs = tToday + 15_000L)
+        stats.recordBlock(BlockTarget.YoutubeShorts, date = today, hourOfDay = 21, nowEpochMs = tToday - 600_000L)
+        stats.recordBlock(BlockTarget.YoutubeShorts, date = today, hourOfDay = 21, nowEpochMs = tToday + 35_000L)
+
+        val raw = stats.getNerdStatsRawData(today = today)
+        val snap = raw.snapshot
+
+        // Old hour 9 data and old rapid burst MUST be excluded & pruned; hourly totals MUST match 7-day totals!
+        assertEquals(0, raw.globalHourlyByMetric.getValue(StatsMetric.BLOCKS)[9])
+        assertEquals(0, raw.globalHourlyByMetric.getValue(StatsMetric.SCROLLS)[9])
+        assertEquals(0, raw.globalHourlyByMetric.getValue(StatsMetric.TIME_SECONDS)[9])
+        assertEquals(snap.weekBlocksTotal, raw.globalHourlyByMetric.getValue(StatsMetric.BLOCKS).sum())
+        assertEquals(snap.weekScrollsTotal, raw.globalHourlyByMetric.getValue(StatsMetric.SCROLLS).sum())
+        assertEquals(1, raw.rapidBlockCountGlobal)
+        assertFalse(store.allKeys().any { it.contains(eightDaysBack.toString()) })
+
+        // Filtered peakHourFor / lastActivityEpochMsFor exclude hidden targets cleanly
+        val onlyInsta = listOf(BlockTarget.InstagramReels)
+        val withoutInsta = listOf(BlockTarget.TikTok, BlockTarget.YoutubeShorts)
+        assertEquals(10, snap.peakHourFor(StatsMetric.BLOCKS, onlyInsta))
+        assertEquals(tToday + 50_000L, snap.lastActivityEpochMsFor(StatsMetric.BLOCKS, onlyInsta))
+
+        assertEquals(21, snap.peakHourFor(StatsMetric.BLOCKS, withoutInsta))
+        assertEquals(tToday + 35_000L, snap.lastActivityEpochMsFor(StatsMetric.BLOCKS, withoutInsta))
+
+        assertNull(snap.peakHourFor(StatsMetric.BLOCKS, emptyList()))
+        assertNull(snap.lastActivityEpochMsFor(StatsMetric.BLOCKS, emptyList()))
+    }
+
+    @Test
+    fun legacyAllTimeRapidBlocksAndSessionCounts_doNotLeakOnceRollingDataExists() {
+        val store = InMemoryStatsStore()
+        val today = LocalDate.of(2026, 12, 20)
+        val eightDaysBack = today.minusDays(7)
+        val tOld = 1_700_000_000_000L
+        val tToday = tOld + 7L * 86_400_000L
+
+        // Pre-seed legacy all-time counters from an older app version
+        store.edit {
+            putInt("legacy_games_migrated_v1", 1)
+            putInt("rapid_blocks_total", 45)
+            putInt("rapid_blocks_instagram_reels", 45)
+            putInt("session_count_instagram_reels", 120)
+        }
+
+        val stats = BlockerStatsPreferences(store)
+        // Record 3 calm (non-rapid, 20 min apart) blocks today -> creates daily_hour_blocks_* but NO daily_rapid_blocks_*
+        stats.recordBlock(BlockTarget.InstagramReels, date = today, hourOfDay = 10, nowEpochMs = tToday)
+        stats.recordBlock(BlockTarget.InstagramReels, date = today, hourOfDay = 11, nowEpochMs = tToday + 1_200_000L)
+        stats.recordBlock(BlockTarget.InstagramReels, date = today, hourOfDay = 12, nowEpochMs = tToday + 2_400_000L)
+
+        // Simulate a session that started 7 days ago and continued past midnight into 6 days ago (within 7d window)
+        stats.recordTimeSeconds(BlockTarget.InstagramReels, deltaSeconds = 120, date = eightDaysBack, hourOfDay = 23, nowEpochMs = tOld)
+        stats.recordTimeSeconds(BlockTarget.InstagramReels, deltaSeconds = 300, date = eightDaysBack.plusDays(1), hourOfDay = 0, nowEpochMs = tOld + 10_000L)
+
+        val raw = stats.getNerdStatsRawData(today = today)
+        // Legacy all-time rapid_blocks_total=45 MUST NOT leak into rolling 7d window with 0 rapid bursts
+        assertEquals(0, raw.rapidBlockCountGlobal)
+        assertEquals(0, raw.rapidBlockCountsByTarget[BlockTarget.InstagramReels])
+        // Legacy all-time session_count=120 MUST NOT leak when rolling day has time without day-local session start
+        assertEquals(1, raw.sessionCountsByTarget[BlockTarget.InstagramReels])
+    }
 }

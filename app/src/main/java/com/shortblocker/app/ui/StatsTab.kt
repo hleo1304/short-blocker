@@ -26,20 +26,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
@@ -58,6 +64,7 @@ import com.shortblocker.app.data.BlockerStatsSnapshot
 import com.shortblocker.app.data.DailyStats
 import com.shortblocker.app.data.StatsMetric
 import com.shortblocker.app.data.TargetPeriodStats
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
 import java.time.LocalDate
 import java.util.Locale
 
@@ -114,9 +121,15 @@ fun StatsTabContent(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
 
-    var selectedMetric by remember { mutableStateOf(StatsMetric.BLOCKS) }
-    var selectedTargetFilter by remember { mutableStateOf<BlockTarget?>(null) }
-    var selectedDayDate by remember { mutableStateOf<LocalDate?>(null) }
+    var selectedMetric by rememberSaveable { mutableStateOf(StatsMetric.BLOCKS) }
+    var selectedTargetFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDayIso by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedTargetFilter = remember(selectedTargetFilterKey) {
+        selectedTargetFilterKey?.let { BlockTarget.fromKey(it) }
+    }
+    val selectedDayDate = remember(selectedDayIso) {
+        selectedDayIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
 
     val eligibleTargets = remember(selectedMetric, activeTargets, statsHiddenTargetKeys, snapshot) {
         val base = if (selectedMetric == StatsMetric.SCROLLS) {
@@ -136,7 +149,7 @@ fun StatsTabContent(
             (current !in eligibleTargets ||
                 (selectedMetric == StatsMetric.SCROLLS && !current.supportsScrolls))
         ) {
-            selectedTargetFilter = null
+            selectedTargetFilterKey = null
         }
     }
 
@@ -188,18 +201,40 @@ fun StatsTabContent(
             metric = selectedMetric
         )
     }
-    val peakHourText = remember(snapshot, selectedMetric, targetFilter, configuration) {
-        BlockerStatsCalculator.formatPeakHourRange(
-            context,
-            snapshot.peakHourFor(selectedMetric, targetFilter)
-        )
+    val peakHourText = remember(
+        snapshot,
+        selectedMetric,
+        targetFilter,
+        eligibleTargets,
+        statsHiddenTargetKeys,
+        configuration
+    ) {
+        val peakHour = when {
+            targetFilter != null -> snapshot.peakHourFor(selectedMetric, targetFilter)
+            eligibleTargets.isEmpty() -> null
+            snapshot.hourlyByTargetAndMetric.isNotEmpty() || statsHiddenTargetKeys.isNotEmpty() ->
+                snapshot.peakHourFor(selectedMetric, eligibleTargets)
+            else -> snapshot.peakHourFor(selectedMetric, null)
+        }
+        BlockerStatsCalculator.formatPeakHourRange(context, peakHour)
     }
-    val lastActivityText = remember(snapshot, selectedMetric, targetFilter, nowEpochMs, configuration) {
-        BlockerStatsCalculator.formatRelativeLastBlock(
-            context,
-            snapshot.lastActivityEpochMsFor(selectedMetric, targetFilter),
-            nowEpochMs
-        )
+    val lastActivityText = remember(
+        snapshot,
+        selectedMetric,
+        targetFilter,
+        eligibleTargets,
+        statsHiddenTargetKeys,
+        nowEpochMs,
+        configuration
+    ) {
+        val lastEpochMs = when {
+            targetFilter != null -> snapshot.lastActivityEpochMsFor(selectedMetric, targetFilter)
+            eligibleTargets.isEmpty() -> null
+            snapshot.lastActivityEpochMsByTargetAndMetric.isNotEmpty() || statsHiddenTargetKeys.isNotEmpty() ->
+                snapshot.lastActivityEpochMsFor(selectedMetric, eligibleTargets)
+            else -> snapshot.lastActivityEpochMsFor(selectedMetric, null)
+        }
+        BlockerStatsCalculator.formatRelativeLastBlock(context, lastEpochMs, nowEpochMs)
     }
 
     Column(
@@ -244,14 +279,14 @@ fun StatsTabContent(
             onSelectMetric = { metric ->
                 selectedMetric = metric
                 if (metric == StatsMetric.SCROLLS && selectedTargetFilter?.supportsScrolls == false) {
-                    selectedTargetFilter = null
+                    selectedTargetFilterKey = null
                 }
             },
             selectedTargetFilter = targetFilter,
-            onSelectTargetFilter = { selectedTargetFilter = it },
+            onSelectTargetFilter = { selectedTargetFilterKey = it?.key },
             selectedDayDate = selectedDayDate,
             onToggleDay = { date ->
-                selectedDayDate = if (selectedDayDate == date) null else date
+                selectedDayIso = if (selectedDayDate == date) null else date.toString()
             }
         )
 
@@ -273,11 +308,12 @@ private fun StatSummaryCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Column(
             modifier = Modifier
@@ -287,7 +323,7 @@ private fun StatSummaryCard(
         ) {
             Text(
                 text = label,
-                color = colors.onSurface,
+                color = colors.onSurfaceVariant,
                 fontSize = 10.sp,
                 lineHeight = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -302,6 +338,7 @@ private fun StatSummaryCard(
                 fontSize = 28.sp,
                 lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold,
+                fontFamily = tokens.numberFontFamily,
                 letterSpacing = (-0.5).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -318,11 +355,12 @@ private fun NerdStatsRowCard(
     lastActivityText: String
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Row(
             modifier = Modifier
@@ -405,14 +443,15 @@ private fun SevenDayActivityCard(
     onToggleDay: (LocalDate) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     val visibleShortVideoSpecs = remember(eligibleTargets) {
         ShortVideoChartSpecs.filter { it.target in eligibleTargets }
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Column(
             modifier = Modifier
@@ -505,40 +544,46 @@ private fun MetricSegmentedSelector(
     onSelectMetric: (StatsMetric) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(9.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.controlCornerRadius),
+        color = colors.surfaceVariant,
+        border = BorderStroke(tokens.cardBorderWidth, colors.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            MetricOptions.forEach { (metric, labelRes) ->
-                val selected = selectedMetric == metric
-                Surface(
-                    onClick = { onSelectMetric(metric) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (selected) colors.primary else Color.Transparent
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MetricOptions.forEach { (metric, labelRes) ->
+                    val selected = selectedMetric == metric
+                    Surface(
+                        onClick = { onSelectMetric(metric) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (selected) colors.primary else Color.Transparent
                     ) {
-                        Text(
-                            text = stringResource(labelRes),
-                            color = if (selected) colors.onPrimary else colors.onSurface,
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                color = if (selected) colors.onPrimary else colors.onSurface,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -554,31 +599,50 @@ private fun AppFilterRow(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val colors = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
+    val fadeColor = colors.surface
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FilterChip(
-            label = stringResource(R.string.stats_new_filter_all),
-            selected = selectedTargetFilter == null,
-            onClick = { onSelectTargetFilter(null) }
-        )
-
-        eligibleTargets.forEach { target ->
-            key(target.key) {
-                val chipLabel = remember(target, configuration) {
-                    targetShortFilterLabel(context, target)
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    if (scrollState.canScrollForward) {
+                        val fadeWidth = 24.dp.toPx().coerceAtMost(size.width * 0.25f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, fadeColor),
+                                startX = size.width - fadeWidth,
+                                endX = size.width
+                            ),
+                            topLeft = Offset(size.width - fadeWidth, 0f),
+                            size = Size(fadeWidth, size.height)
+                        )
+                    }
                 }
-                FilterChip(
-                    label = chipLabel,
-                    selected = selectedTargetFilter == target,
-                    onClick = { onSelectTargetFilter(target) }
-                )
+                .horizontalScroll(scrollState),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                label = stringResource(R.string.stats_new_filter_all),
+                selected = selectedTargetFilter == null,
+                onClick = { onSelectTargetFilter(null) }
+            )
+
+            eligibleTargets.forEach { target ->
+                key(target.key) {
+                    val chipLabel = remember(target, configuration) {
+                        targetShortFilterLabel(context, target)
+                    }
+                    FilterChip(
+                        label = chipLabel,
+                        selected = selectedTargetFilter == target,
+                        onClick = { onSelectTargetFilter(target) }
+                    )
+                }
             }
         }
     }
@@ -591,14 +655,16 @@ private fun FilterChip(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         onClick = onClick,
+        modifier = Modifier.height(32.dp),
         shape = RoundedCornerShape(8.dp),
-        color = if (selected) colors.primary else Color.Transparent,
-        border = BorderStroke(1.dp, colors.outline)
+        color = if (selected) colors.primary else colors.surface,
+        border = BorderStroke(1.dp, if (selected) colors.primary else tokens.cardBorderColor)
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 6.dp, horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -625,6 +691,7 @@ private fun GroupedAllAppsChart(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     LocalConfiguration.current
     val barAreaHeight = 96.dp
     val valueHeight = 22.dp
@@ -658,7 +725,7 @@ private fun GroupedAllAppsChart(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .then(daySelectionModifier(isSelected, colors.onSurface))
+                        .then(daySelectionModifier(isSelected, tokens.accentMuted, colors.outline))
                         .clickable(onClick = onClickDay)
                         .padding(vertical = 4.dp, horizontal = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -705,7 +772,7 @@ private fun GroupedAllAppsChart(
                                                 .width(7.dp)
                                                 .height(barHeight)
                                                 .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
-                                                .background(colors.onSurface.copy(alpha = 0.18f))
+                                                .background(tokens.chartTrackColor)
                                         )
                                     }
                                 }
@@ -793,6 +860,7 @@ private fun SingleSeriesBarChart(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     LocalConfiguration.current
     val barAreaHeight = 96.dp
     val valueHeight = 22.dp
@@ -827,7 +895,7 @@ private fun SingleSeriesBarChart(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                                .then(daySelectionTopModifier(isSelected, colors.onSurface))
+                                .then(daySelectionTopModifier(isSelected, tokens.accentMuted))
                                 .clickable(onClick = onClickDay)
                                 .padding(horizontal = 2.dp),
                             contentAlignment = Alignment.BottomCenter
@@ -850,9 +918,9 @@ private fun SingleSeriesBarChart(
                                         .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                         .background(
                                             if (value > 0) {
-                                                colors.primary
+                                                tokens.chartBarColor
                                             } else {
-                                                colors.onSurface.copy(alpha = 0.2f)
+                                                tokens.chartTrackColor
                                             }
                                         )
                                 )
@@ -882,7 +950,7 @@ private fun SingleSeriesBarChart(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
-                            .then(daySelectionBottomModifier(isSelected, colors.onSurface))
+                            .then(daySelectionBottomModifier(isSelected, tokens.accentMuted))
                             .clickable(onClick = onClickDay)
                             .padding(vertical = 4.dp)
                             .height(20.dp),
@@ -990,14 +1058,15 @@ private fun PatternedBarSwatch(
     cornerRadius: Dp = 3.dp
 ) {
     val colors = MaterialTheme.colorScheme
-    val ink = colors.onSurface
+    val tokens = LocalShortBlockerThemeTokens.current
+    val hatchColor = tokens.chartBarSecondaryColor
     val shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius, bottomStart = 1.dp, bottomEnd = 1.dp)
     when (pattern) {
         BarVisualPattern.SOLID_BLACK -> {
             Box(
                 modifier = modifier
                     .clip(shape)
-                    .background(colors.primary)
+                    .background(tokens.chartBarColor)
             )
         }
 
@@ -1005,7 +1074,7 @@ private fun PatternedBarSwatch(
             Canvas(
                 modifier = modifier
                     .clip(shape)
-                    .background(colors.onSurface.copy(alpha = 0.08f))
+                    .background(tokens.chartTrackColor.copy(alpha = 0.4f))
                     .border(1.dp, colors.outline, shape)
             ) {
                 val step = 4.dp.toPx()
@@ -1014,7 +1083,7 @@ private fun PatternedBarSwatch(
                     var x = -size.height
                     while (x < size.width + size.height) {
                         drawLine(
-                            color = ink,
+                            color = hatchColor,
                             start = Offset(x, size.height),
                             end = Offset(x + size.height, 0f),
                             strokeWidth = stroke
@@ -1350,11 +1419,12 @@ private fun AppBreakdownCard(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             val targetsToShow = remember(targetFilter, eligibleTargets, selectedMetric) {
@@ -1419,22 +1489,34 @@ private fun AppBreakdownCard(
 
                         Spacer(modifier = Modifier.width(8.dp))
 
-                        Text(
-                            text = stringResource(
-                                R.string.stats_new_app_period_format,
-                                todayText,
-                                weekText
-                            ),
-                            color = colors.onSurface,
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 175.dp)
-                        )
+                        Column(
+                            modifier = Modifier.widthIn(max = 140.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.stats_app_today_format, todayText),
+                                color = colors.onSurface,
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.stats_app_week_format, weekText),
+                                color = colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     if (index < targetsToShow.lastIndex) {
@@ -1446,25 +1528,25 @@ private fun AppBreakdownCard(
     }
 }
 
-private fun daySelectionModifier(isSelected: Boolean, ink: Color): Modifier =
+private fun daySelectionModifier(isSelected: Boolean, accentMuted: Color, borderColor: Color): Modifier =
     if (isSelected) {
         Modifier
-            .background(ink.copy(alpha = 0.06f))
-            .border(1.dp, ink.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .background(accentMuted.copy(alpha = 0.6f))
+            .border(1.dp, borderColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
     } else {
         Modifier
     }
 
-private fun daySelectionTopModifier(isSelected: Boolean, ink: Color): Modifier =
+private fun daySelectionTopModifier(isSelected: Boolean, accentMuted: Color): Modifier =
     if (isSelected) {
-        Modifier.background(ink.copy(alpha = 0.06f))
+        Modifier.background(accentMuted.copy(alpha = 0.6f))
     } else {
         Modifier
     }
 
-private fun daySelectionBottomModifier(isSelected: Boolean, ink: Color): Modifier =
+private fun daySelectionBottomModifier(isSelected: Boolean, accentMuted: Color): Modifier =
     if (isSelected) {
-        Modifier.background(ink.copy(alpha = 0.06f))
+        Modifier.background(accentMuted.copy(alpha = 0.6f))
     } else {
         Modifier
     }

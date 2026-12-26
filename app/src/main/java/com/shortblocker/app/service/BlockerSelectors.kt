@@ -2,7 +2,35 @@ package com.shortblocker.app.service
 
 import android.view.accessibility.AccessibilityEvent
 import com.shortblocker.app.data.BlockTarget
+import com.shortblocker.app.data.BlockerPreferences
+import com.shortblocker.app.data.DailyLimitSchedule
+import com.shortblocker.app.data.DailyQuotaPreferences
+import com.shortblocker.app.data.Routine
 import java.util.Locale
+
+data class ServiceSubscriptionSpec(
+    val packageNames: Array<String>,
+    val eventTypes: Int,
+    val subscribedTargets: Set<BlockTarget>,
+    val hasAnyActiveProtection: Boolean
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ServiceSubscriptionSpec) return false
+        return packageNames.contentEquals(other.packageNames) &&
+            eventTypes == other.eventTypes &&
+            subscribedTargets == other.subscribedTargets &&
+            hasAnyActiveProtection == other.hasAnyActiveProtection
+    }
+
+    override fun hashCode(): Int {
+        var result = packageNames.contentHashCode()
+        result = 31 * result + eventTypes
+        result = 31 * result + subscribedTargets.hashCode()
+        result = 31 * result + hasAnyActiveProtection.hashCode()
+        return result
+    }
+}
 
 /**
  * Centralized UI selectors, package identifiers, and pure matching helpers.
@@ -362,6 +390,131 @@ object BlockerSelectors {
             mask = mask or AccessibilityEvent.TYPE_VIEW_SCROLLED
         }
         return mask
+    }
+
+    /**
+     * Resolves exact package and event subscriptions from current user configuration.
+     * When [passiveStatsTracking] is false, targets with no manual block, no enabled routine,
+     * no daily quota, and no active Pomodoro are unsubscribed completely for strict battery standby.
+     */
+    fun resolveServiceSubscription(
+        selectedAppPackages: Collection<String>,
+        manualStates: Map<BlockTarget, Boolean>,
+        routines: List<Routine>,
+        limitSchedules: Map<BlockTarget, DailyLimitSchedule>,
+        pomodoroActive: Boolean,
+        passiveStatsTracking: Boolean
+    ): ServiceSubscriptionSpec {
+        val activeRoutineTargets = HashSet<BlockTarget>()
+        for (routine in routines) {
+            if (routine.enabled && routine.isValid()) {
+                activeRoutineTargets.addAll(routine.targets)
+            }
+        }
+
+        fun isManualOn(target: BlockTarget): Boolean =
+            manualStates[target] ?: target.defaultManualBlocked
+
+        fun isFunctionallyActive(target: BlockTarget): Boolean =
+            pomodoroActive ||
+                isManualOn(target) ||
+                target in activeRoutineTargets ||
+                (limitSchedules[target]?.hasAnyLimit == true)
+
+        val selectedAppTargets = selectedAppPackages.mapNotNull { BlockTarget.forAppPackage(it) }
+        val allConfiguredTargets = BlockTarget.builtInSpecialTargets + selectedAppTargets
+        val hasAnyActiveProtection = pomodoroActive ||
+            allConfiguredTargets.any { target ->
+                isManualOn(target) ||
+                    target in activeRoutineTargets ||
+                    (limitSchedules[target]?.hasAnyLimit == true)
+            }
+
+        val instaSub = passiveStatsTracking || isFunctionallyActive(BlockTarget.InstagramReels)
+        val ytShortsSub = passiveStatsTracking || isFunctionallyActive(BlockTarget.YoutubeShorts)
+        val ytVideosSub = passiveStatsTracking || isFunctionallyActive(BlockTarget.YoutubeVideos)
+        val tiktokSub = passiveStatsTracking || isFunctionallyActive(BlockTarget.TikTok)
+
+        val subscribedCustomPackages = ArrayList<String>()
+        val subscribedTargets = LinkedHashSet<BlockTarget>()
+        if (instaSub) subscribedTargets.add(BlockTarget.InstagramReels)
+        if (ytShortsSub) subscribedTargets.add(BlockTarget.YoutubeShorts)
+        if (ytVideosSub) subscribedTargets.add(BlockTarget.YoutubeVideos)
+        if (tiktokSub) subscribedTargets.add(BlockTarget.TikTok)
+
+        for (appTarget in selectedAppTargets) {
+            if (passiveStatsTracking || isFunctionallyActive(appTarget)) {
+                subscribedCustomPackages.add(appTarget.packageName)
+                subscribedTargets.add(appTarget)
+            }
+        }
+
+        val trackScrolls = !pomodoroActive && (
+            (instaSub && !isManualOn(BlockTarget.InstagramReels)) ||
+                (ytShortsSub && !isManualOn(BlockTarget.YoutubeShorts)) ||
+                (tiktokSub && !isManualOn(BlockTarget.TikTok))
+            )
+
+        val packageNames = buildActivePackageNames(
+            instagramEnabled = instaSub,
+            youtubeEnabled = ytShortsSub || ytVideosSub,
+            tiktokEnabled = tiktokSub,
+            customAppPackages = subscribedCustomPackages
+        )
+        val eventTypes = buildActiveEventTypes(
+            instagramReels = instaSub,
+            youtubeShorts = ytShortsSub,
+            youtubeVideos = ytVideosSub,
+            tiktok = tiktokSub,
+            anyCustomAppEnabled = subscribedCustomPackages.isNotEmpty(),
+            trackScrolls = trackScrolls
+        )
+
+        return ServiceSubscriptionSpec(
+            packageNames = packageNames,
+            eventTypes = eventTypes,
+            subscribedTargets = subscribedTargets,
+            hasAnyActiveProtection = hasAnyActiveProtection
+        )
+    }
+
+    /**
+     * Keys written periodically during active sessions or app-picker caching that must NOT
+     * trigger full service preference/filter re-syncs.
+     */
+    fun shouldIgnorePreferenceKey(key: String?): Boolean {
+        if (key == null) return false
+        return key.startsWith(DailyQuotaPreferences.PREFIX_CONSUMED_SECONDS) ||
+            key.startsWith(BlockerPreferences.PREFIX_APP_LABEL)
+    }
+
+    fun hasWatchdogGraceExpired(
+        graceStartedElapsedMs: Long,
+        nowElapsedMs: Long,
+        graceDurationMs: Long
+    ): Boolean {
+        if (graceStartedElapsedMs <= 0L) return false
+        return (nowElapsedMs - graceStartedElapsedMs) >= graceDurationMs
+    }
+
+    /**
+     * Caps the effective session flush timestamp at the earliest active grace marker so ghost
+     * time spent in `com.android.systemui`, `rootInActiveWindow == null`, or transient non-target
+     * states is never credited if the session ends during the grace window.
+     */
+    fun resolveEffectiveSessionEndElapsedMs(
+        nowElapsedMs: Long,
+        inactiveSinceElapsedMs: Long,
+        systemUiOrNullSinceElapsedMs: Long
+    ): Long {
+        var effective = nowElapsedMs
+        if (inactiveSinceElapsedMs in 1L until effective) {
+            effective = inactiveSinceElapsedMs
+        }
+        if (systemUiOrNullSinceElapsedMs in 1L until effective) {
+            effective = systemUiOrNullSinceElapsedMs
+        }
+        return effective
     }
 
     /**

@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.shortblocker.app.R
 import com.shortblocker.app.data.BlockTarget
 import com.shortblocker.app.service.AccessibilityServiceUtils
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
 
 private const val TOTAL_ONBOARDING_STEPS = 3
 
@@ -65,6 +66,7 @@ fun OnboardingScreen(
         mutableStateOf(AccessibilityServiceUtils.isShortBlockerServiceEnabled(context))
     }
     var hasCompletedCallbackFired by remember { mutableStateOf(false) }
+    var showDisclosureDialog by remember { mutableStateOf(false) }
 
     val completeOnboarding: () -> Unit = {
         if (!hasCompletedCallbackFired) {
@@ -116,11 +118,11 @@ fun OnboardingScreen(
                         1 -> DisclosureStepContent()
                         else -> ActivationStepContent(
                             isServiceEnabled = isServiceEnabled,
+                            onOpenAccessibilitySettings = {
+                                showDisclosureDialog = true
+                            },
                             onOpenAppDetails = {
                                 AccessibilityServiceUtils.openAppDetailsSettings(context)
-                            },
-                            onOpenAccessibilitySettings = {
-                                AccessibilityServiceUtils.openAccessibilitySettings(context)
                             }
                         )
                     }
@@ -145,6 +147,18 @@ fun OnboardingScreen(
                 } else {
                     completeOnboarding()
                 }
+            }
+        )
+    }
+
+    if (showDisclosureDialog) {
+        AccessibilityDisclosureDialog(
+            onAccept = {
+                showDisclosureDialog = false
+                AccessibilityServiceUtils.openAccessibilitySettings(context)
+            },
+            onDecline = {
+                showDisclosureDialog = false
             }
         )
     }
@@ -217,6 +231,7 @@ private fun OnboardingHeader(
 private fun WelcomeStepContent() {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     val targets = remember { BlockTarget.builtInSpecialTargets }
 
     Column(
@@ -231,9 +246,9 @@ private fun WelcomeStepContent() {
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.5.dp, colors.outline)
+            shape = RoundedCornerShape(tokens.cardCornerRadius),
+            color = colors.surface,
+            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -289,6 +304,7 @@ private fun WelcomeStepContent() {
 @Composable
 private fun DisclosureStepContent() {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -301,9 +317,9 @@ private fun DisclosureStepContent() {
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.5.dp, colors.outline)
+            shape = RoundedCornerShape(tokens.cardCornerRadius),
+            color = colors.surface,
+            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -335,10 +351,11 @@ private fun DisclosureStepContent() {
 @Composable
 private fun ActivationStepContent(
     isServiceEnabled: Boolean,
-    onOpenAppDetails: () -> Unit,
-    onOpenAccessibilitySettings: () -> Unit
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenAppDetails: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -351,9 +368,9 @@ private fun ActivationStepContent(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, colors.outline)
+            shape = RoundedCornerShape(tokens.cardCornerRadius),
+            color = colors.surface,
+            border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
         ) {
             Row(
                 modifier = Modifier
@@ -413,8 +430,8 @@ private fun ActivationStepContent(
             title = stringResource(R.string.onboarding_step1_title),
             body = stringResource(R.string.onboarding_step1_body),
             buttonLabel = stringResource(R.string.onboarding_step1_button),
-            isPrimaryButton = false,
-            onClick = onOpenAppDetails
+            isPrimaryButton = true,
+            onClick = onOpenAccessibilitySettings
         )
 
         ActivationStepCard(
@@ -422,8 +439,8 @@ private fun ActivationStepContent(
             title = stringResource(R.string.onboarding_step2_title),
             body = stringResource(R.string.onboarding_step2_body),
             buttonLabel = stringResource(R.string.onboarding_step2_button),
-            isPrimaryButton = true,
-            onClick = onOpenAccessibilitySettings
+            isPrimaryButton = false,
+            onClick = onOpenAppDetails
         )
 
         Text(
@@ -514,11 +531,12 @@ private fun ActivationStepCard(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

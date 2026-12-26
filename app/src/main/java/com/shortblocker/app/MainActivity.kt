@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,8 +37,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,11 +47,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +62,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,12 +72,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -88,7 +102,9 @@ import com.shortblocker.app.data.UpdateChecker
 import com.shortblocker.app.data.UpdateNotificationManager
 import com.shortblocker.app.data.UpdateStatus
 import com.shortblocker.app.service.AccessibilityServiceUtils
+import com.shortblocker.app.service.BlockerSelectors
 import com.shortblocker.app.service.ShortBlockerAccessibilityService
+import com.shortblocker.app.ui.AccessibilityDisclosureDialog
 import com.shortblocker.app.ui.AppPickerDialog
 import com.shortblocker.app.ui.BlockerTabContent
 import com.shortblocker.app.ui.CustomizationScreen
@@ -96,7 +112,9 @@ import com.shortblocker.app.ui.FocusTabContent
 import com.shortblocker.app.ui.NerdStatsScreen
 import com.shortblocker.app.ui.OnboardingScreen
 import com.shortblocker.app.ui.StatsTabContent
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
 import com.shortblocker.app.ui.theme.ShortBlockerTheme
+import com.shortblocker.app.ui.theme.colorSchemeFor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
@@ -134,6 +152,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySystemBarTheme(themeMode: AppThemeMode) {
+        val bgArgb = colorSchemeFor(themeMode).background.toArgb()
+        window.setBackgroundDrawable(ColorDrawable(bgArgb))
         val barStyle = if (themeMode.isDark) {
             SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         } else {
@@ -149,14 +169,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val appPreferences = BlockerPreferences(this)
+        val initialTheme = appPreferences.getThemeMode()
         super.onCreate(savedInstanceState)
-        val initialTheme = BlockerPreferences(this).getThemeMode()
         applySystemBarTheme(initialTheme)
 
         setContent {
-            val context = LocalContext.current
-            val preferences = remember(context) { BlockerPreferences(context) }
-            var themeMode by remember(preferences) { mutableStateOf(preferences.getThemeMode()) }
+            val preferences = remember { appPreferences }
+            var themeMode by remember(preferences) { mutableStateOf(initialTheme) }
 
             LaunchedEffect(themeMode) {
                 applySystemBarTheme(themeMode)
@@ -233,7 +253,10 @@ private fun ShortBlockerScreen(
     var statsHiddenTargetKeys by remember {
         mutableStateOf(preferences.getStatsHiddenTargetKeys())
     }
-    var selectedTab by remember {
+    var passiveStatsTracking by remember {
+        mutableStateOf(preferences.isPassiveStatsTrackingEnabled())
+    }
+    var selectedTab by rememberSaveable {
         mutableStateOf(mainTabOrder.firstOrNull() ?: MainTabId.BLOCKER)
     }
 
@@ -243,9 +266,10 @@ private fun ShortBlockerScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
-    var showCustomizationScreen by remember { mutableStateOf(false) }
+    var showAccessibilityDisclosureDialog by remember { mutableStateOf(false) }
+    var showCustomizationScreen by rememberSaveable { mutableStateOf(false) }
     var showCustomizationAppPicker by remember { mutableStateOf(false) }
-    var showNerdStatsScreen by remember { mutableStateOf(false) }
+    var showNerdStatsScreen by rememberSaveable { mutableStateOf(false) }
 
     val currentLanguage = remember(preferences) {
         preferences.resolveEffectiveLanguage()
@@ -272,6 +296,9 @@ private fun ShortBlockerScreen(
     var routines by remember { mutableStateOf(focusPreferences.getRoutines()) }
     var limitSchedules by remember {
         mutableStateOf(quotaPreferences.getAllLimitSchedules(activeTargets))
+    }
+    var limitConfiguredDates by remember {
+        mutableStateOf(quotaPreferences.getAllLimitConfiguredDates(activeTargets))
     }
     var dailyLimitsMinutes by remember {
         mutableStateOf(
@@ -303,12 +330,31 @@ private fun ShortBlockerScreen(
         orderedAllSpecialTargets = preferences.getOrderedSpecialTargets(includeHidden = true)
         hiddenSpecialTargetKeys = preferences.getHiddenSpecialTargetKeys()
         statsHiddenTargetKeys = preferences.getStatsHiddenTargetKeys()
+        passiveStatsTracking = preferences.isPassiveStatsTrackingEnabled()
         val updatedSelected = preferences.getOrderedSelectedAppTargets()
         val updatedActive = orderedAllSpecialTargets + updatedSelected
         selectedAppTargets = updatedSelected
         activeTargets = updatedActive
         manualStates = preferences.getAllManualStates(updatedActive)
         bulkToggleExcludedKeys = preferences.getBulkToggleExcludedKeys()
+    }
+
+    val recordCurrentProtectionState: (Boolean) -> Unit = { serviceEnabled ->
+        val now = System.currentTimeMillis()
+        val today = LocalDateTime.now().toLocalDate()
+        val sub = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = selectedAppTargets.map { it.packageName },
+            manualStates = manualStates,
+            routines = routines,
+            limitSchedules = limitSchedules,
+            pomodoroActive = focusEndEpochMs > now,
+            passiveStatsTracking = passiveStatsTracking
+        )
+        statsPreferences.recordProtectionState(
+            isProtectionActive = serviceEnabled && sub.hasAnyActiveProtection,
+            today = today,
+            nowEpochMs = now
+        )
     }
 
     val openNerdStats: () -> Unit = {
@@ -345,12 +391,16 @@ private fun ShortBlockerScreen(
 
     DisposableEffect(preferences, statsPreferences, focusPreferences, quotaPreferences) {
         val blockerListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != null && key.startsWith(BlockerPreferences.PREFIX_APP_LABEL)) {
+                return@OnSharedPreferenceChangeListener
+            }
             syncCustomizationFromPrefs()
             if (key == BlockerPreferences.KEY_SELECTED_APP_PACKAGES) {
                 val today = LocalDateTime.now().toLocalDate()
                 val currentActive = preferences.getOrderedSpecialTargets(includeHidden = true) +
                     preferences.getOrderedSelectedAppTargets()
                 limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+                limitConfiguredDates = quotaPreferences.getAllLimitConfiguredDates(currentActive)
                 dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(currentActive, today.dayOfWeek)
                 consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, currentActive)
                 statsSnapshot = statsPreferences.getSnapshot(today, currentActive)
@@ -382,6 +432,7 @@ private fun ShortBlockerScreen(
             nowDateTime = currentDateTime
             activeTargets = currentActive
             limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+            limitConfiguredDates = quotaPreferences.getAllLimitConfiguredDates(currentActive)
             dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
                 currentActive,
                 currentDateTime.dayOfWeek
@@ -406,7 +457,7 @@ private fun ShortBlockerScreen(
         }
     }
 
-    LaunchedEffect(focusEndEpochMs, routines, dailyLimitsMinutes, selectedTab) {
+    LaunchedEffect(focusEndEpochMs, routines, dailyLimitsMinutes, selectedTab, showNerdStatsScreen) {
         var lastObservedDate = nowDateTime.toLocalDate()
         while (true) {
             val now = System.currentTimeMillis()
@@ -421,6 +472,7 @@ private fun ShortBlockerScreen(
                     preferences.getOrderedSelectedAppTargets()
                 activeTargets = currentActive
                 limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+                limitConfiguredDates = quotaPreferences.getAllLimitConfiguredDates(currentActive)
                 dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
                     currentActive,
                     currentDate.dayOfWeek
@@ -433,6 +485,7 @@ private fun ShortBlockerScreen(
             if (focusEndEpochMs > 0L && now >= focusEndEpochMs) {
                 focusPreferences.stopPomodoro()
                 focusEndEpochMs = 0L
+                recordCurrentProtectionState(isServiceEnabled)
             }
 
             val nextMidnight = currentDate.plusDays(1).atStartOfDay()
@@ -451,6 +504,12 @@ private fun ShortBlockerScreen(
                     nowDateTime = currentDateTime
                 )
                 var nextDelayMs = minOf(scheduleDelayMs ?: untilMidnightMs, untilMidnightMs)
+                if (showNerdStatsScreen) {
+                    val streakStatus = statsPreferences.getProtectionStreakStatus(currentDate, now)
+                    if (streakStatus.isInGracePeriod) {
+                        nextDelayMs = minOf(nextDelayMs, 15_000L)
+                    }
+                }
                 if (selectedTab == MainTabId.STATS) {
                     val latestActivityEpochMs =
                         statsSnapshot.lastActivityEpochMsByMetric.values.filterNotNull().maxOrNull() ?: 0L
@@ -474,16 +533,13 @@ private fun ShortBlockerScreen(
         syncCustomizationFromPrefs()
         val currentActive = preferences.getOrderedSpecialTargets(includeHidden = true) +
             preferences.getOrderedSelectedAppTargets()
-        isServiceEnabled = AccessibilityServiceUtils.isShortBlockerServiceEnabled(context)
+        val serviceEnabledNow = AccessibilityServiceUtils.isShortBlockerServiceEnabled(context)
+        isServiceEnabled = serviceEnabledNow
         routines = focusPreferences.getRoutines()
         limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+        limitConfiguredDates = quotaPreferences.getAllLimitConfiguredDates(currentActive)
         dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(currentActive, today.dayOfWeek)
         consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, currentActive)
-        statsSnapshot = statsPreferences.getSnapshot(today, currentActive)
-        nerdStatsVersion += 1
-        nowEpochMs = now
-        nowDateTime = currentDateTime
-
         val storedEnd = focusPreferences.getFocusEndEpochMs()
         if (storedEnd > 0L && now >= storedEnd) {
             focusPreferences.stopPomodoro()
@@ -491,6 +547,23 @@ private fun ShortBlockerScreen(
         } else {
             focusEndEpochMs = storedEnd
         }
+        val latestSub = BlockerSelectors.resolveServiceSubscription(
+            selectedAppPackages = preferences.getSelectedAppPackages(),
+            manualStates = preferences.getAllManualStates(currentActive),
+            routines = routines,
+            limitSchedules = limitSchedules,
+            pomodoroActive = focusEndEpochMs > now,
+            passiveStatsTracking = preferences.isPassiveStatsTrackingEnabled()
+        )
+        statsPreferences.recordProtectionState(
+            isProtectionActive = serviceEnabledNow && latestSub.hasAnyActiveProtection,
+            today = today,
+            nowEpochMs = now
+        )
+        statsSnapshot = statsPreferences.getSnapshot(today, currentActive)
+        nerdStatsVersion += 1
+        nowEpochMs = now
+        nowDateTime = currentDateTime
     }
 
     val handleToggleSelectedApp: (String, Boolean, String) -> Unit = { packageName, selected, label ->
@@ -502,12 +575,14 @@ private fun ShortBlockerScreen(
         activeTargets = updatedActive
         manualStates = preferences.getAllManualStates(updatedActive)
         limitSchedules = quotaPreferences.getAllLimitSchedules(updatedActive)
+        limitConfiguredDates = quotaPreferences.getAllLimitConfiguredDates(updatedActive)
         dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
             updatedActive,
             today.dayOfWeek
         )
         consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, updatedActive)
         statsSnapshot = statsPreferences.getSnapshot(today, updatedActive)
+        recordCurrentProtectionState(isServiceEnabled)
         nerdStatsVersion += 1
     }
 
@@ -551,275 +626,312 @@ private fun ShortBlockerScreen(
         (visibleSpecialTargets + hiddenWithRules + selectedAppTargets).distinct()
     }
 
-    if (showNerdStatsScreen) {
-        val nerdReport = remember(nerdStatsVersion, activeTargets, limitSchedules, nowDateTime) {
-            val raw = statsPreferences.getNerdStatsRawData(
-                today = nowDateTime.toLocalDate(),
-                configuredTargets = activeTargets
-            )
-            NerdStatsCalculator.compute(
-                raw = raw,
-                dailyLimitSchedules = limitSchedules,
-                generatedAtIso = nowDateTime.toString()
-            )
-        }
-        val nerdTargetLabels = remember(activeTargets, nerdReport) {
-            val allKnown = (activeTargets + nerdReport.averageSessionSecondsByTarget.keys +
-                nerdReport.targetTimeShares.map { it.target }).distinct()
-            allKnown.associateWith { it.getDisplayName(context) }
-        }
-        NerdStatsScreen(
-            report = nerdReport,
-            targetLabels = nerdTargetLabels,
-            onClose = { showNerdStatsScreen = false }
-        )
-        return
-    }
+    val mainScrollState = rememberScrollState()
+    val hasOverlayScreen = showNerdStatsScreen || showCustomizationScreen
 
-    if (showCustomizationScreen) {
-        CustomizationScreen(
-            currentTheme = themeMode,
-            currentLanguage = currentLanguage,
-            orderedSpecialTargets = orderedAllSpecialTargets,
-            hiddenSpecialTargetKeys = hiddenSpecialTargetKeys,
-            specialTargetStatusKinds = specialTargetStatusKinds,
-            orderedSelectedAppTargets = selectedAppTargets,
-            statsHiddenTargetKeys = statsHiddenTargetKeys,
-            blockerSectionOrder = blockerSectionOrder,
-            mainTabOrder = mainTabOrder,
-            onSelectTheme = { mode ->
-                preferences.setThemeMode(mode)
-                onThemeChanged(mode)
-            },
-            onSelectLanguage = onSelectLanguage,
-            onToggleSpecialTargetVisibility = { target, visible ->
-                val statusKind = specialTargetStatusKinds[target]
-                val changed = preferences.setSpecialTargetHidden(
-                    target = target,
-                    hidden = !visible,
-                    currentStatusKind = statusKind
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (hasOverlayScreen) {
+                        Modifier.semantics { hideFromAccessibility() }
+                    } else {
+                        Modifier
+                    }
                 )
-                if (changed) {
-                    hiddenSpecialTargetKeys = preferences.getHiddenSpecialTargetKeys()
-                    manualStates = preferences.getAllManualStates(activeTargets)
-                }
-            },
-            onOpenAppPicker = { showCustomizationAppPicker = true },
-            onToggleStatsTargetVisibility = { target, visible ->
-                preferences.setTargetVisibleInStats(target, visible)
-                statsHiddenTargetKeys = preferences.getStatsHiddenTargetKeys()
-            },
-            onUpdateMainTabOrder = { updatedOrder ->
-                preferences.setMainTabOrder(updatedOrder)
-                mainTabOrder = preferences.getMainTabOrder()
-            },
-            onUpdateBlockerSectionOrder = { updatedOrder ->
-                preferences.setBlockerSectionOrder(updatedOrder)
-                blockerSectionOrder = preferences.getBlockerSectionOrder()
-            },
-            onUpdateSpecialTargetOrder = { updatedOrder ->
-                preferences.setSpecialTargetOrder(updatedOrder)
-                orderedAllSpecialTargets = preferences.getOrderedSpecialTargets(includeHidden = true)
-                activeTargets = orderedAllSpecialTargets + selectedAppTargets
-            },
-            onUpdateAppCardOrder = { updatedOrder ->
-                preferences.setAppCardOrder(updatedOrder)
-                selectedAppTargets = preferences.getOrderedSelectedAppTargets()
-                activeTargets = orderedAllSpecialTargets + selectedAppTargets
-            },
-            onResetDefaults = {
-                preferences.resetDisplayCustomization()
-                syncCustomizationFromPrefs()
-            },
-            onClose = { showCustomizationScreen = false }
-        )
-
-        if (showCustomizationAppPicker) {
-            AppPickerDialog(
-                selectedPackages = selectedAppTargets.map { it.packageName }.toSet(),
-                onTogglePackage = handleToggleSelectedApp,
-                onDismiss = { showCustomizationAppPicker = false }
-            )
-        }
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .systemBarsPadding()
+                .verticalScroll(mainScrollState)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                color = colors.onBackground,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
-            )
-            SettingsGearButton(
-                onClick = { showSettingsDialog = true }
-            )
-        }
-
-        TabSelector(
-            tabOrder = mainTabOrder,
-            selectedTab = selectedTab,
-            onSelectTab = { tab ->
-                selectedTab = tab
-                val now = System.currentTimeMillis()
-                val currentDateTime = LocalDateTime.now()
-                val today = currentDateTime.toLocalDate()
-                nowEpochMs = now
-                nowDateTime = currentDateTime
-                val currentOrderedSpecials = preferences.getOrderedSpecialTargets(includeHidden = true)
-                val currentSelected = preferences.getOrderedSelectedAppTargets()
-                val currentActive = currentOrderedSpecials + currentSelected
-                orderedAllSpecialTargets = currentOrderedSpecials
-                selectedAppTargets = currentSelected
-                activeTargets = currentActive
-                when (tab) {
-                    MainTabId.BLOCKER -> {
-                        manualStates = preferences.getAllManualStates(currentActive)
-                        bulkToggleExcludedKeys = preferences.getBulkToggleExcludedKeys()
-                        limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
-                        dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
-                            currentActive,
-                            today.dayOfWeek
-                        )
-                        consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, currentActive)
-                        routines = focusPreferences.getRoutines()
-                        val storedEnd = focusPreferences.getFocusEndEpochMs()
-                        focusEndEpochMs = if (storedEnd > now) storedEnd else 0L
-                    }
-
-                    MainTabId.STATS -> {
-                        ShortBlockerAccessibilityService.flushActiveSessionIfRunning()
-                        statsSnapshot = statsPreferences.getSnapshot(today, currentActive)
-                    }
-
-                    MainTabId.FOCUS -> {
-                        val storedEnd = focusPreferences.getFocusEndEpochMs()
-                        focusEndEpochMs = if (storedEnd > now) storedEnd else 0L
-                        routines = focusPreferences.getRoutines()
-                        limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
-                        dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
-                            currentActive,
-                            today.dayOfWeek
-                        )
-                        consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, currentActive)
-                    }
-                }
-            },
-            onTriggerNerdStats = openNerdStats
-        )
-
-        when (selectedTab) {
-            MainTabId.BLOCKER -> {
-                BlockerTabContent(
-                    visibleSpecialTargets = visibleSpecialTargets,
-                    selectedAppTargets = selectedAppTargets,
-                    blockerSectionOrder = blockerSectionOrder,
-                    manualStates = manualStates,
-                    bulkToggleExcludedKeys = bulkToggleExcludedKeys,
-                    routines = routines,
-                    focusEndEpochMs = focusEndEpochMs,
-                    dailyLimitsMinutes = dailyLimitsMinutes,
-                    consumedSecondsToday = consumedSecondsToday,
-                    nowEpochMs = nowEpochMs,
-                    nowDateTime = nowDateTime,
-                    updateStatus = updateStatus,
-                    currentVersionName = BuildConfig.VERSION_NAME,
-                    remoteChangelog = remoteChangelog,
-                    onToggleTarget = { target, enabled ->
-                        preferences.setTargetBlocked(target, enabled)
-                        manualStates = preferences.getAllManualStates(activeTargets)
-                    },
-                    onApplyBulkToggle = { changes ->
-                        preferences.setTargetsBlocked(changes)
-                        manualStates = preferences.getAllManualStates(activeTargets)
-                    },
-                    onSaveBulkToggleExcludedKeys = { excluded ->
-                        preferences.setBulkToggleExcludedKeys(excluded)
-                        bulkToggleExcludedKeys = preferences.getBulkToggleExcludedKeys()
-                    },
-                    onToggleSelectedApp = handleToggleSelectedApp,
-                    onDownloadUpdate = { showUpdateDialog = true }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    color = colors.onBackground,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                )
+                SettingsGearButton(
+                    onClick = { showSettingsDialog = true }
                 )
             }
 
-            MainTabId.STATS -> {
-                StatsTabContent(
-                    activeTargets = activeTargets,
-                    statsHiddenTargetKeys = statsHiddenTargetKeys,
-                    snapshot = statsSnapshot,
+            TabSelector(
+                tabOrder = mainTabOrder,
+                selectedTab = selectedTab,
+                onSelectTab = { tab ->
+                    selectedTab = tab
+                    val now = System.currentTimeMillis()
+                    val currentDateTime = LocalDateTime.now()
+                    val today = currentDateTime.toLocalDate()
+                    nowEpochMs = now
+                    nowDateTime = currentDateTime
+                    val currentOrderedSpecials = preferences.getOrderedSpecialTargets(includeHidden = true)
+                    val currentSelected = preferences.getOrderedSelectedAppTargets()
+                    val currentActive = currentOrderedSpecials + currentSelected
+                    orderedAllSpecialTargets = currentOrderedSpecials
+                    selectedAppTargets = currentSelected
+                    activeTargets = currentActive
+                    when (tab) {
+                        MainTabId.BLOCKER -> {
+                            manualStates = preferences.getAllManualStates(currentActive)
+                            bulkToggleExcludedKeys = preferences.getBulkToggleExcludedKeys()
+                            limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+                            dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
+                                currentActive,
+                                today.dayOfWeek
+                            )
+                            consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, currentActive)
+                            routines = focusPreferences.getRoutines()
+                            val storedEnd = focusPreferences.getFocusEndEpochMs()
+                            focusEndEpochMs = if (storedEnd > now) storedEnd else 0L
+                        }
+
+                        MainTabId.STATS -> {
+                            ShortBlockerAccessibilityService.flushActiveSessionIfRunning()
+                            statsSnapshot = statsPreferences.getSnapshot(today, currentActive)
+                        }
+
+                        MainTabId.FOCUS -> {
+                            val storedEnd = focusPreferences.getFocusEndEpochMs()
+                            focusEndEpochMs = if (storedEnd > now) storedEnd else 0L
+                            routines = focusPreferences.getRoutines()
+                            limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+                            dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
+                                currentActive,
+                                today.dayOfWeek
+                            )
+                            consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(today, currentActive)
+                        }
+                    }
+                },
+                onTriggerNerdStats = openNerdStats
+            )
+
+            when (selectedTab) {
+                MainTabId.BLOCKER -> {
+                    BlockerTabContent(
+                        isServiceEnabled = isServiceEnabled,
+                        visibleSpecialTargets = visibleSpecialTargets,
+                        selectedAppTargets = selectedAppTargets,
+                        blockerSectionOrder = blockerSectionOrder,
+                        manualStates = manualStates,
+                        bulkToggleExcludedKeys = bulkToggleExcludedKeys,
+                        routines = routines,
+                        focusEndEpochMs = focusEndEpochMs,
+                        dailyLimitsMinutes = dailyLimitsMinutes,
+                        consumedSecondsToday = consumedSecondsToday,
+                        nowEpochMs = nowEpochMs,
+                        nowDateTime = nowDateTime,
+                        updateStatus = updateStatus,
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        remoteChangelog = remoteChangelog,
+                        onActivateService = { showAccessibilityDisclosureDialog = true },
+                        onToggleTarget = { target, enabled ->
+                            preferences.setTargetBlocked(target, enabled)
+                            manualStates = preferences.getAllManualStates(activeTargets)
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onApplyBulkToggle = { changes ->
+                            preferences.setTargetsBlocked(changes)
+                            manualStates = preferences.getAllManualStates(activeTargets)
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onSaveBulkToggleExcludedKeys = { excluded ->
+                            preferences.setBulkToggleExcludedKeys(excluded)
+                            bulkToggleExcludedKeys = preferences.getBulkToggleExcludedKeys()
+                        },
+                        onToggleSelectedApp = handleToggleSelectedApp,
+                        onDownloadUpdate = { showUpdateDialog = true }
+                    )
+                }
+
+                MainTabId.STATS -> {
+                    StatsTabContent(
+                        activeTargets = activeTargets,
+                        statsHiddenTargetKeys = statsHiddenTargetKeys,
+                        snapshot = statsSnapshot,
+                        nowEpochMs = nowEpochMs
+                    )
+                }
+
+                MainTabId.FOCUS -> {
+                    FocusTabContent(
+                        activeTargets = focusTargets,
+                        routines = routines,
+                        limitSchedules = limitSchedules,
+                        dailyLimitsMinutes = dailyLimitsMinutes,
+                        consumedSecondsToday = consumedSecondsToday,
+                        todayDayOfWeek = nowDateTime.dayOfWeek,
+                        selectedPomodoroMinutes = selectedPomodoroMinutes,
+                        focusEndEpochMs = focusEndEpochMs,
+                        nowEpochMs = nowEpochMs,
+                        onSelectPomodoroMinutes = { selectedPomodoroMinutes = it },
+                        onStartPomodoro = {
+                            val now = System.currentTimeMillis()
+                            nowEpochMs = now
+                            nowDateTime = LocalDateTime.now()
+                            focusEndEpochMs = focusPreferences.startPomodoro(
+                                durationMinutes = selectedPomodoroMinutes,
+                                nowEpochMs = now
+                            )
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onStopPomodoro = {
+                            focusPreferences.stopPomodoro()
+                            focusEndEpochMs = 0L
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onSaveRoutine = { routine ->
+                            routines = focusPreferences.upsertRoutine(routine)
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onToggleRoutineEnabled = { routineId, enabled ->
+                            routines = focusPreferences.setRoutineEnabled(routineId, enabled)
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onDeleteRoutine = { routineId ->
+                            routines = focusPreferences.deleteRoutine(routineId)
+                            recordCurrentProtectionState(isServiceEnabled)
+                        },
+                        onSetLimitSchedule = { target, schedule ->
+                            val now = System.currentTimeMillis()
+                            val currentDateTime = LocalDateTime.now()
+                            val currentActive = preferences.getOrderedSpecialTargets(includeHidden = true) +
+                                preferences.getOrderedSelectedAppTargets()
+                            nowEpochMs = now
+                            nowDateTime = currentDateTime
+                            activeTargets = currentActive
+                            quotaPreferences.setLimitSchedule(target, schedule, currentDateTime.toLocalDate())
+                            limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
+                            limitConfiguredDates = quotaPreferences.getAllLimitConfiguredDates(currentActive)
+                            dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
+                                currentActive,
+                                currentDateTime.dayOfWeek
+                            )
+                            consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(
+                                currentDateTime.toLocalDate(),
+                                currentActive
+                            )
+                            recordCurrentProtectionState(isServiceEnabled)
+                            nerdStatsVersion += 1
+                        }
+                    )
+                }
+            }
+        }
+
+        if (showCustomizationScreen) {
+            CustomizationScreen(
+                currentTheme = themeMode,
+                currentLanguage = currentLanguage,
+                orderedSpecialTargets = orderedAllSpecialTargets,
+                hiddenSpecialTargetKeys = hiddenSpecialTargetKeys,
+                specialTargetStatusKinds = specialTargetStatusKinds,
+                orderedSelectedAppTargets = selectedAppTargets,
+                statsHiddenTargetKeys = statsHiddenTargetKeys,
+                passiveStatsTracking = passiveStatsTracking,
+                blockerSectionOrder = blockerSectionOrder,
+                mainTabOrder = mainTabOrder,
+                onSelectTheme = { mode ->
+                    preferences.setThemeMode(mode)
+                    onThemeChanged(mode)
+                },
+                onSelectLanguage = onSelectLanguage,
+                onToggleSpecialTargetVisibility = { target, visible ->
+                    val statusKind = specialTargetStatusKinds[target]
+                    val changed = preferences.setSpecialTargetHidden(
+                        target = target,
+                        hidden = !visible,
+                        currentStatusKind = statusKind
+                    )
+                    if (changed) {
+                        hiddenSpecialTargetKeys = preferences.getHiddenSpecialTargetKeys()
+                        manualStates = preferences.getAllManualStates(activeTargets)
+                        recordCurrentProtectionState(isServiceEnabled)
+                    }
+                },
+                onOpenAppPicker = { showCustomizationAppPicker = true },
+                onToggleStatsTargetVisibility = { target, visible ->
+                    preferences.setTargetVisibleInStats(target, visible)
+                    statsHiddenTargetKeys = preferences.getStatsHiddenTargetKeys()
+                },
+                onTogglePassiveStatsTracking = { enabled ->
+                    preferences.setPassiveStatsTrackingEnabled(enabled)
+                    passiveStatsTracking = enabled
+                },
+                onUpdateMainTabOrder = { updatedOrder ->
+                    preferences.setMainTabOrder(updatedOrder)
+                    mainTabOrder = preferences.getMainTabOrder()
+                },
+                onUpdateBlockerSectionOrder = { updatedOrder ->
+                    preferences.setBlockerSectionOrder(updatedOrder)
+                    blockerSectionOrder = preferences.getBlockerSectionOrder()
+                },
+                onUpdateSpecialTargetOrder = { updatedOrder ->
+                    preferences.setSpecialTargetOrder(updatedOrder)
+                    orderedAllSpecialTargets = preferences.getOrderedSpecialTargets(includeHidden = true)
+                    activeTargets = orderedAllSpecialTargets + selectedAppTargets
+                },
+                onUpdateAppCardOrder = { updatedOrder ->
+                    preferences.setAppCardOrder(updatedOrder)
+                    selectedAppTargets = preferences.getOrderedSelectedAppTargets()
+                    activeTargets = orderedAllSpecialTargets + selectedAppTargets
+                },
+                onResetDefaults = {
+                    preferences.resetDisplayCustomization()
+                    syncCustomizationFromPrefs()
+                    recordCurrentProtectionState(isServiceEnabled)
+                },
+                onClose = { showCustomizationScreen = false }
+            )
+
+            if (showCustomizationAppPicker) {
+                AppPickerDialog(
+                    selectedPackages = selectedAppTargets.map { it.packageName }.toSet(),
+                    onTogglePackage = handleToggleSelectedApp,
+                    onDismiss = { showCustomizationAppPicker = false }
+                )
+            }
+        }
+
+        if (showNerdStatsScreen) {
+            val nerdReport = remember(
+                nerdStatsVersion,
+                activeTargets,
+                limitSchedules,
+                limitConfiguredDates,
+                nowDateTime,
+                nowEpochMs
+            ) {
+                val raw = statsPreferences.getNerdStatsRawData(
+                    today = nowDateTime.toLocalDate(),
+                    configuredTargets = activeTargets,
                     nowEpochMs = nowEpochMs
                 )
-            }
-
-            MainTabId.FOCUS -> {
-                FocusTabContent(
-                    activeTargets = focusTargets,
-                    routines = routines,
-                    limitSchedules = limitSchedules,
-                    dailyLimitsMinutes = dailyLimitsMinutes,
-                    consumedSecondsToday = consumedSecondsToday,
-                    todayDayOfWeek = nowDateTime.dayOfWeek,
-                    selectedPomodoroMinutes = selectedPomodoroMinutes,
-                    focusEndEpochMs = focusEndEpochMs,
-                    nowEpochMs = nowEpochMs,
-                    onSelectPomodoroMinutes = { selectedPomodoroMinutes = it },
-                    onStartPomodoro = {
-                        val now = System.currentTimeMillis()
-                        nowEpochMs = now
-                        nowDateTime = LocalDateTime.now()
-                        focusEndEpochMs = focusPreferences.startPomodoro(
-                            durationMinutes = selectedPomodoroMinutes,
-                            nowEpochMs = now
-                        )
-                    },
-                    onStopPomodoro = {
-                        focusPreferences.stopPomodoro()
-                        focusEndEpochMs = 0L
-                    },
-                    onSaveRoutine = { routine ->
-                        routines = focusPreferences.upsertRoutine(routine)
-                    },
-                    onToggleRoutineEnabled = { routineId, enabled ->
-                        routines = focusPreferences.setRoutineEnabled(routineId, enabled)
-                    },
-                    onDeleteRoutine = { routineId ->
-                        routines = focusPreferences.deleteRoutine(routineId)
-                    },
-                    onSetLimitSchedule = { target, schedule ->
-                        val now = System.currentTimeMillis()
-                        val currentDateTime = LocalDateTime.now()
-                        val currentActive = preferences.getOrderedSpecialTargets(includeHidden = true) +
-                            preferences.getOrderedSelectedAppTargets()
-                        nowEpochMs = now
-                        nowDateTime = currentDateTime
-                        activeTargets = currentActive
-                        quotaPreferences.setLimitSchedule(target, schedule)
-                        limitSchedules = quotaPreferences.getAllLimitSchedules(currentActive)
-                        dailyLimitsMinutes = quotaPreferences.getAllDailyLimitsMinutes(
-                            currentActive,
-                            currentDateTime.dayOfWeek
-                        )
-                        consumedSecondsToday = quotaPreferences.getAllConsumedSecondsToday(
-                            currentDateTime.toLocalDate(),
-                            currentActive
-                        )
-                        nerdStatsVersion += 1
-                    }
+                NerdStatsCalculator.compute(
+                    raw = raw,
+                    dailyLimitSchedules = limitSchedules,
+                    generatedAtIso = nowDateTime.toString(),
+                    quotaConfiguredDates = limitConfiguredDates
                 )
             }
+            val nerdTargetLabels = remember(activeTargets, nerdReport) {
+                val allKnown = (activeTargets + nerdReport.averageSessionSecondsByTarget.keys +
+                    nerdReport.targetTimeShares.map { it.target }).distinct()
+                allKnown.associateWith { it.getDisplayName(context) }
+            }
+            NerdStatsScreen(
+                report = nerdReport,
+                targetLabels = nerdTargetLabels,
+                onClose = { showNerdStatsScreen = false }
+            )
         }
     }
 
@@ -850,6 +962,7 @@ private fun ShortBlockerScreen(
                 val currentDateTime = LocalDateTime.now()
                 nowEpochMs = System.currentTimeMillis()
                 nowDateTime = currentDateTime
+                recordCurrentProtectionState(isServiceEnabled)
                 statsSnapshot = statsPreferences.getSnapshot(currentDateTime.toLocalDate(), activeTargets)
                 nerdStatsVersion += 1
                 showResetDialog = false
@@ -865,7 +978,7 @@ private fun ShortBlockerScreen(
             currentVersionName = BuildConfig.VERSION_NAME,
             onOpenAccessibilitySettings = {
                 showSettingsDialog = false
-                AccessibilityServiceUtils.openAccessibilitySettings(context)
+                showAccessibilityDisclosureDialog = true
             },
             onOpenCustomization = {
                 showSettingsDialog = false
@@ -887,6 +1000,18 @@ private fun ShortBlockerScreen(
             onDismiss = { showSettingsDialog = false }
         )
     }
+
+    if (showAccessibilityDisclosureDialog) {
+        AccessibilityDisclosureDialog(
+            onAccept = {
+                showAccessibilityDisclosureDialog = false
+                AccessibilityServiceUtils.openAccessibilitySettings(context)
+            },
+            onDecline = {
+                showAccessibilityDisclosureDialog = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -897,6 +1022,7 @@ private fun TabSelector(
     onTriggerNerdStats: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     var statsTapCount by remember { mutableIntStateOf(0) }
     var lastStatsTapMs by remember { mutableLongStateOf(0L) }
 
@@ -918,44 +1044,48 @@ private fun TabSelector(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.controlCornerRadius + 2.dp),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            tabOrder.forEach { tab ->
-                val label = when (tab) {
-                    MainTabId.BLOCKER -> stringResource(R.string.tab_blocker)
-                    MainTabId.STATS -> stringResource(R.string.tab_stats)
-                    MainTabId.FOCUS -> stringResource(R.string.tab_focus)
-                }
-                if (tab == MainTabId.STATS) {
-                    StatsSecretTabItem(
-                        label = label,
-                        selected = selectedTab == tab,
-                        onTap = handleStatsTap,
-                        onLongHoldTriggered = {
-                            statsTapCount = 0
-                            lastStatsTapMs = 0L
-                            onTriggerNerdStats()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    TabSelectorItem(
-                        label = label,
-                        selected = selectedTab == tab,
-                        onClick = {
-                            statsTapCount = 0
-                            onSelectTab(tab)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabOrder.forEach { tab ->
+                    val label = when (tab) {
+                        MainTabId.BLOCKER -> stringResource(R.string.tab_blocker)
+                        MainTabId.STATS -> stringResource(R.string.tab_stats)
+                        MainTabId.FOCUS -> stringResource(R.string.tab_focus)
+                    }
+                    if (tab == MainTabId.STATS) {
+                        StatsSecretTabItem(
+                            label = label,
+                            selected = selectedTab == tab,
+                            onTap = handleStatsTap,
+                            onLongHoldTriggered = {
+                                statsTapCount = 0
+                                lastStatsTapMs = 0L
+                                onTriggerNerdStats()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        TabSelectorItem(
+                            label = label,
+                            selected = selectedTab == tab,
+                            onClick = {
+                                statsTapCount = 0
+                                onSelectTab(tab)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -971,26 +1101,40 @@ private fun StatsSecretTabItem(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnLongHold by rememberUpdatedState(onLongHoldTriggered)
+    var suppressNextClick by remember { mutableStateOf(false) }
+
     Surface(
         modifier = modifier
+            .height(40.dp)
             .clip(RoundedCornerShape(7.dp))
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Tab,
+                onClick = {
+                    if (suppressNextClick) {
+                        suppressNextClick = false
+                    } else {
+                        currentOnTap()
+                    }
+                }
+            )
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    suppressNextClick = false
                     val holdResult: Any? = withTimeoutOrNull(NERD_SECRET_HOLD_DURATION_MS) {
-                        waitForUpOrCancellation() ?: Unit
+                        waitForUpOrCancellation(PointerEventPass.Initial) ?: Unit
                     }
-                    when (holdResult) {
-                        null -> {
-                            onLongHoldTriggered()
-                            waitForUpOrCancellation()
-                        }
-
-                        is PointerInputChange -> {
-                            onTap()
-                        }
-
-                        else -> Unit
+                    if (holdResult == null) {
+                        suppressNextClick = true
+                        currentOnLongHold()
+                        waitForUpOrCancellation(PointerEventPass.Final)
+                        suppressNextClick = false
                     }
                 }
             },
@@ -998,7 +1142,9 @@ private fun StatsSecretTabItem(
         color = if (selected) colors.primary else Color.Transparent
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1023,14 +1169,25 @@ private fun TabSelectorItem(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
-        onClick = onClick,
-        modifier = modifier,
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Tab,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(7.dp),
         color = if (selected) colors.primary else Color.Transparent
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1054,12 +1211,13 @@ private fun UpdateReminderDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
         titleContentColor = colors.onSurface,
         textContentColor = colors.onSurface,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
         title = {
             Text(
                 text = stringResource(R.string.update_dialog_title),
@@ -1120,12 +1278,13 @@ private fun ResetStatsConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
         titleContentColor = colors.onSurface,
         textContentColor = colors.onSurface,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
         title = {
             Text(
                 text = stringResource(R.string.stats_reset_dialog_title),
@@ -1178,12 +1337,15 @@ private fun SettingsGearButton(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     val ink = colors.onSurface
+    val settingsCd = stringResource(R.string.settings_dialog_title)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.outline)
+        modifier = Modifier.semantics { contentDescription = settingsCd },
+        shape = RoundedCornerShape(tokens.controlCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Box(
             modifier = Modifier.size(36.dp),
@@ -1239,12 +1401,13 @@ private fun SettingsDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
         titleContentColor = colors.onSurface,
         textContentColor = colors.onSurface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
         title = {
             Text(
                 text = stringResource(R.string.settings_dialog_title),

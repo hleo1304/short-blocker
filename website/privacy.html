@@ -19,14 +19,14 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Short Blocker - Bloqueur Android minimaliste de Reels, Shorts, TikTok et jeux">
+  <meta property="og:image:alt" content="Short Blocker - Bloqueur d'applications Android minimaliste pour Reels, Shorts, vidéos YouTube, TikTok et vos apps">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:url" content="https://hleo1304.github.io/short-blocker/privacy.html">
   <meta name="twitter:title" content="Politique de confidentialité - Short Blocker Android">
   <meta name="twitter:description" content="Short Blocker est conçu selon une architecture strictement locale, sans pub et sans compte : aucune donnée personnelle ne quitte votre appareil.">
   <meta name="twitter:image" content="https://hleo1304.github.io/short-blocker/og-preview.png">
-  <meta name="twitter:image:alt" content="Short Blocker - Bloqueur Android minimaliste de Reels, Shorts, TikTok et jeux">
+  <meta name="twitter:image:alt" content="Short Blocker - Bloqueur d'applications Android minimaliste pour Reels, Shorts, vidéos YouTube, TikTok et vos apps">
 
   <link rel="icon" href="https://hleo1304.github.io/short-blocker/favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="https://hleo1304.github.io/short-blocker/favicon.svg">
@@ -47,7 +47,7 @@
     "name": "Politique de confidentialité - Short Blocker",
     "inLanguage": "fr-FR",
     "description": "Politique de confidentialité officielle de Short Blocker : zéro collecte de données, zéro télémétrie, sans pub, sans compte, traitement strictement local sur Android.",
-    "dateModified": "2026-12-18",
+    "dateModified": "2026-12-25",
     "isPartOf": {
       "@id": "https://hleo1304.github.io/short-blocker/#website"
     }
@@ -92,7 +92,7 @@
       <header class="privacy-header">
         <span class="section-eyebrow">Confidentialité</span>
         <h1>Politique de confidentialité</h1>
-        <p class="hero-subtitle">Dernière mise à jour : 2026 - Compatible Android 8.0 et plus récent.</p>
+        <p class="hero-subtitle">Dernière mise à jour : 2026 (v1.2.1) - Compatible Android 8.0 et plus récent.</p>
       </header>
 
       <div class="privacy-callout">
@@ -118,15 +118,15 @@
             Short Blocker utilise le service d'accessibilité Android uniquement sur votre téléphone pour :
           </p>
           <ul>
-            <li>Repérer l'ouverture d'un flux vidéo court (<strong>Instagram Reels</strong>, <strong>YouTube Shorts</strong> ou <strong>TikTok</strong>) ou le lancement d'un jeu bloqué (<strong>Brawl Stars</strong>, <strong>Clash of Clans</strong> ou <strong>Clash Royale</strong>) que vous avez choisi d'activer.</li>
+            <li>Repérer l'ouverture d'un flux vidéo court (<strong>Instagram Reels</strong>, <strong>YouTube Shorts</strong> ou <strong>TikTok</strong>), des <strong>vidéos YouTube longues</strong> (en option) ou le lancement de <strong>n'importe quelle application Android installée</strong> que vous avez choisie et activée.</li>
             <li>Vous rediriger immédiatement hors de ce flux (retour à l'onglet Accueil de l'application ou à l'écran d'accueil de votre téléphone).</li>
           </ul>
           <p>Garanties de confidentialité :</p>
           <ul>
-            <li>Le service écoute uniquement les applications dont vous avez activé l'interrupteur.</li>
+            <li>Le service écoute uniquement les applications ciblées et configurées par l'utilisateur (avec mise en veille stricte lorsque les bloqueurs sont désactivés, sauf si vous activez l'option de suivi passif temps/scrolls).</li>
             <li>La détection se fait instantanément en mémoire sans rien enregistrer : Short Blocker ne lit jamais vos messages privés, vos mots de passe, vos applications bancaires ou toute autre application non ciblée.</li>
-            <li>Vos réglages, routines, minuteurs Focus et statistiques sur 7 jours restent stockés uniquement dans la mémoire locale de votre téléphone.</li>
-            <li>Le bloqueur n'accède jamais à Internet et ne lance aucune tâche en arrière-plan.</li>
+            <li>Vos réglages, quotas quotidiens par jour de la semaine, routines multi-apps, sessions Pomodoro, thèmes/personnalisation et statistiques sur 7 jours restent stockés uniquement dans la mémoire locale de votre téléphone.</li>
+            <li>Le service d'accessibilité lui-même n'accède jamais à Internet et ne transmet aucune donnée.</li>
           </ul>
         </section>
 
@@ -136,15 +136,18 @@
             Short Blocker demande l'accès Internet pour une seule et unique raison :
           </p>
           <ul>
-            <li><strong>Vérifier les mises à jour à l'ouverture :</strong> quand vous ouvrez Short Blocker, l'application vérifie brièvement sur GitHub si une version plus récente est disponible.</li>
-            <li><strong>Aucune donnée envoyée :</strong> aucune information sur votre téléphone, votre identité ou votre utilisation n'est transmise lors de cette vérification.</li>
-            <li><strong>Aucune connexion en arrière-plan :</strong> rien ne tourne sur le réseau lorsque l'application est fermée.</li>
-            <li><strong>Aucun téléchargement automatique :</strong> si une mise à jour existe, un simple lien s'affiche pour ouvrir la page GitHub dans votre navigateur habituel.</li>
+            <li><strong>Vérification des mises à jour à l'ouverture et toutes les 6 heures :</strong> à l'ouverture de l'app et via une tâche légère Android <code>WorkManager</code> (toutes les 6 heures uniquement lorsque le téléphone est connecté au réseau), Short Blocker consulte en lecture seule <code>version.json</code> sur GitHub Releases.</li>
+            <li><strong>Aucune donnée envoyée :</strong> aucune information sur votre appareil, votre identité ou votre utilisation n'est transmise lors de cette vérification.</li>
+            <li><strong>Notification locale discrète :</strong> si une nouvelle version est disponible (et si les notifications sont autorisées sur Android 13+), une seule notification locale est affichée par version, sans serveur push.</li>
+            <li><strong>Aucun téléchargement automatique :</strong> un simple lien ouvre GitHub dans votre navigateur habituel.</li>
           </ul>
         </section>
 
         <section class="privacy-section">
-          <h2>4. Contact et code source</h2>
+          <h2>4. Contact, suppression locale et code source</h2>
+          <p>
+            Vos statistiques locales peuvent être remises à zéro à tout moment dans <strong>Paramètres &gt; Statistiques &gt; Réinitialiser</strong>. Vous pouvez aussi effacer l'ensemble des préférences et compteurs en supprimant les données de l'application dans les paramètres Android ou en la désinstallant.
+          </p>
           <p>
             Pour toute question concernant cette politique de confidentialité ou l'architecture de l'application, vous pouvez utiliser la <a href="./feedback.html">page Feedback</a> ou consulter le code source public et les tickets sur le dépôt officiel :
             <a href="https://github.com/hleo1304/short-blocker/issues" target="_blank" rel="noopener noreferrer">github.com/hleo1304/short-blocker/issues</a>.

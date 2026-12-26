@@ -1,7 +1,8 @@
 package com.shortblocker.app.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,12 +21,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -33,10 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shortblocker.app.R
@@ -56,13 +58,12 @@ import com.shortblocker.app.data.FocusScheduleEngine
 import com.shortblocker.app.data.Routine
 import com.shortblocker.app.data.TargetCardDisplayState
 import com.shortblocker.app.data.UpdateStatus
+import com.shortblocker.app.ui.theme.LocalShortBlockerThemeTokens
 import java.time.LocalDateTime
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun BlockerTabContent(
+    isServiceEnabled: Boolean,
     visibleSpecialTargets: List<BlockTarget>,
     selectedAppTargets: List<BlockTarget.GenericApp>,
     blockerSectionOrder: List<BlockerSectionId>,
@@ -77,6 +78,7 @@ fun BlockerTabContent(
     updateStatus: UpdateStatus,
     currentVersionName: String,
     remoteChangelog: String? = null,
+    onActivateService: () -> Unit,
     onToggleTarget: (BlockTarget, Boolean) -> Unit,
     onApplyBulkToggle: (Map<BlockTarget, Boolean>) -> Unit,
     onSaveBulkToggleExcludedKeys: (Set<String>) -> Unit,
@@ -133,6 +135,10 @@ fun BlockerTabContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (!isServiceEnabled) {
+            AccessibilityInactiveBanner(onActivate = onActivateService)
+        }
+
         val pomodoroRemaining = (focusEndEpochMs - nowEpochMs).takeIf { it > 0L }
         if (pomodoroRemaining != null) {
             FocusActiveBanner(remainingMs = pomodoroRemaining)
@@ -201,15 +207,16 @@ fun BlockerTabContent(
                         }
                     )
 
+                    val tokens = LocalShortBlockerThemeTokens.current
                     Button(
                         onClick = { showAppPickerDialog = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(tokens.cardCornerRadius),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
+                            containerColor = colors.surface,
                             contentColor = colors.onSurface
                         ),
-                        border = BorderStroke(1.dp, colors.outline),
+                        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         elevation = null
                     ) {
@@ -268,6 +275,85 @@ fun BlockerTabContent(
 }
 
 @Composable
+private fun AccessibilityInactiveBanner(
+    onActivate: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surfaceVariant,
+        border = BorderStroke(tokens.cardEmphasisBorderWidth, colors.outline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.Transparent)
+                        .border(1.5.dp, colors.outline, CircleShape)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.blocker_service_inactive_title),
+                        color = colors.onSurface,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.blocker_service_inactive_subtitle),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Button(
+                    onClick = onActivate,
+                    modifier = Modifier.height(34.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    elevation = null
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_activate),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun QuickBulkToggleBar(
     shouldEnableAll: Boolean,
     hasIncludedTargets: Boolean,
@@ -276,87 +362,64 @@ private fun QuickBulkToggleBar(
     onOpenSettings: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     val ink = colors.onSurface
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = onBulkAction,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (shouldEnableAll && hasIncludedTargets) colors.primary else Color.Transparent,
-                    contentColor = if (shouldEnableAll && hasIncludedTargets) colors.onPrimary else colors.onSurface
-                ),
-                border = BorderStroke(1.dp, colors.outline),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                elevation = null
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (shouldEnableAll) {
-                        stringResource(R.string.blocker_bulk_enable_all)
-                    } else {
-                        stringResource(R.string.blocker_bulk_disable_all)
-                    },
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                Button(
+                    onClick = onBulkAction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp),
+                    shape = RoundedCornerShape(tokens.controlCornerRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (shouldEnableAll && hasIncludedTargets) colors.primary else colors.surface,
+                        contentColor = if (shouldEnableAll && hasIncludedTargets) colors.onPrimary else colors.onSurface
+                    ),
+                    border = BorderStroke(
+                        tokens.cardBorderWidth,
+                        if (shouldEnableAll && hasIncludedTargets) colors.primary else tokens.cardBorderColor
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    elevation = null
+                ) {
+                    Text(
+                        text = if (shouldEnableAll) {
+                            stringResource(R.string.blocker_bulk_enable_all)
+                        } else {
+                            stringResource(R.string.blocker_bulk_disable_all)
+                        },
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-            val settingsCd = stringResource(R.string.blocker_bulk_settings_cd)
-            Surface(
-                onClick = onOpenSettings,
-                shape = RoundedCornerShape(10.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, colors.outline),
-                modifier = Modifier
-                    .size(38.dp)
-                    .semantics { contentDescription = settingsCd }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.size(16.dp)) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val strokeWidth = 1.5.dp.toPx()
-                        val outerR = size.minDimension * 0.34f
-                        val innerR = size.minDimension * 0.14f
-                        val toothInner = size.minDimension * 0.34f
-                        val toothOuter = size.minDimension * 0.48f
-
-                        drawCircle(
+                val settingsCd = stringResource(R.string.blocker_bulk_settings_cd)
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(tokens.controlCornerRadius),
+                    color = colors.surface,
+                    border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .semantics { contentDescription = settingsCd }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        FilterSlidersIcon(
                             color = ink,
-                            radius = outerR,
-                            center = center,
-                            style = Stroke(width = strokeWidth)
+                            modifier = Modifier.size(16.dp)
                         )
-                        drawCircle(
-                            color = ink,
-                            radius = innerR,
-                            center = center,
-                            style = Stroke(width = strokeWidth)
-                        )
-                        for (i in 0 until 8) {
-                            val angle = i * (PI / 4.0)
-                            val dx = cos(angle).toFloat()
-                            val dy = sin(angle).toFloat()
-                            drawLine(
-                                color = ink,
-                                start = Offset(center.x + dx * toothInner, center.y + dy * toothInner),
-                                end = Offset(center.x + dx * toothOuter, center.y + dy * toothOuter),
-                                strokeWidth = strokeWidth,
-                                cap = StrokeCap.Round
-                            )
-                        }
                     }
                 }
             }
@@ -575,15 +638,16 @@ private fun TargetCardSection(
     onToggleTarget: (BlockTarget, Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     SectionHeader(title = title)
 
     if (targets.isEmpty()) {
         if (!emptyText.isNullOrBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, colors.outlineVariant)
+                shape = RoundedCornerShape(tokens.cardCornerRadius),
+                color = colors.surface,
+                border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
             ) {
                 Text(
                     text = emptyText,
@@ -641,12 +705,13 @@ private fun TargetCardSection(
 private fun FocusActiveBanner(remainingMs: Long) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     LocalConfiguration.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.controlCornerRadius),
+        color = tokens.accentMuted,
+        border = BorderStroke(tokens.cardBorderWidth, colors.outline)
     ) {
         Text(
             text = stringResource(
@@ -674,6 +739,7 @@ private fun BlockerTargetCard(
     onToggle: (Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     Surface(
         onClick = {
             if (cardState.isSwitchEnabled) {
@@ -682,9 +748,9 @@ private fun BlockerTargetCard(
         },
         enabled = cardState.isSwitchEnabled,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, colors.outline)
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
+        color = colors.surface,
+        border = BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor)
     ) {
         Row(
             modifier = Modifier
@@ -866,12 +932,13 @@ private fun ChangelogDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalShortBlockerThemeTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
         titleContentColor = colors.onSurface,
         textContentColor = colors.onSurface,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(tokens.cardCornerRadius),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

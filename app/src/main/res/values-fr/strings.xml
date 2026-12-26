@@ -10,7 +10,7 @@
     <string name="action_settings">Paramètres</string>
     <string name="action_close">Fermer</string>
     <string name="settings_dialog_title">Paramètres</string>
-    <string name="settings_customization_label">Customisation</string>
+    <string name="settings_customization_label">Personnalisation</string>
     <string name="settings_customization_action">Ouvrir</string>
     <string name="settings_language_label">Langue</string>
     <string name="settings_version_label">Version</string>
@@ -18,7 +18,7 @@
     <string name="settings_feedback_action">Proposer un feedback</string>
     <string name="changelog_info_cd">Voir les nouveautés</string>
     <string name="changelog_dialog_title">Nouveautés de la mise à jour</string>
-    <string name="changelog_current_notes">- Ajout et blocage de n\'importe quelle application installée en plus des Reels, Shorts et TikTok\n- Blocage optionnel des vidéos YouTube longues\n- Quotas différenciés par jour de la semaine\n- Bouton rapide Tout activer / Tout désactiver avec exclusions personnalisables\n- Mini-notifications discrètes de temps restant avant la fin d\'un quota\n- Nouvel écran Customisation : 4 thèmes minimalistes (Clair Pur, Charbon, Papier E-Ink, Ardoise Minimaliste), visibilité des cibles, filtres des graphiques Stats, ordre personnalisé et choix de la langue FR/EN</string>
+    <string name="changelog_current_notes">- 5 thèmes raffinés avec aperçu miniature (Studio Clair, Papier Éditorial, Charbon OLED, Ardoise Nordique, Forêt Sombre)\n- Refonte de l\'écran Analyse détaillée (distribution 24h sur 7 jours glissants, moyennes par jour)\n- Série de protection avec période de grâce de 30 minutes (ex. app bancaire)\n- Option de suivi passif temps/scrolls (désactivée par défaut pour préserver la batterie)\n- Boîte de divulgation préalable Accessibilité et finitions UI/UX / TalkBack\n- Sélecteur d\'applications amélioré, vidéos YouTube longues, quotas par jour et langue FR/EN</string>
     <string name="action_update">Mettre à jour</string>
     <string name="update_available_format">Mise à jour dispo (v%1$s)</string>
     <string name="update_dialog_title">Mise à jour disponible</string>
@@ -31,14 +31,10 @@
     <string name="notification_channel_updates_description">Notifications discrètes lorsqu\'une nouvelle version de Short Blocker est disponible.</string>
     <string name="notification_update_title">Mise à jour disponible</string>
     <string name="notification_update_body_format">Short Blocker v%1$s est disponible. Touchez pour ouvrir l\'application.</string>
-    <string name="restricted_help_toggle">Bouton grisé ? Voir l\'aide</string>
-    <string name="restricted_help_hide">Masquer l\'aide</string>
-    <string name="restricted_help_steps">Sur Android 13+, un APK téléchargé est bloqué par défaut :\n1. Appuyez une fois sur Short Blocker dans Accessibilité\n2. Ouvrez la fiche de l\'app ci-dessous\n3. Menu (3 points) en haut à droite &gt; Autoriser les paramètres restreints\n4. Revenez activer le service</string>
-    <string name="action_open_app_details">Ouvrir la fiche de l\'app</string>
-    <string name="section_short_videos">VIDÉOS COURTES</string>
-    <string name="section_games">JEUX</string>
     <string name="section_special_targets">VIDÉOS &amp; FLUX</string>
     <string name="section_selected_apps">APPLICATIONS</string>
+    <string name="blocker_service_inactive_title">Service d\'accessibilité inactif</string>
+    <string name="blocker_service_inactive_subtitle">Activez-le pour que vos règles de blocage fonctionnent.</string>
     <string name="blocker_selected_apps_empty">Aucune application ajoutée pour le moment.</string>
     <string name="blocker_manage_apps_button">+ Ajouter / Gérer les applications</string>
     <string name="label_insta_reels">Insta Reels</string>
@@ -49,18 +45,25 @@
     <string name="label_clash_of_clans">Clash of Clans</string>
     <string name="label_clash_royale">Clash Royale</string>
     <string name="cd_instagram_logo">Logo Instagram</string>
-    <string name="cd_youtube_logo">Logo YouTube</string>
+    <string name="cd_youtube_shorts_logo">Logo YouTube Shorts</string>
     <string name="cd_youtube_videos_logo">Logo YouTube Vidéos</string>
     <string name="cd_tiktok_logo">Logo TikTok</string>
-    <string name="cd_brawl_stars_logo">Logo Brawl Stars</string>
-    <string name="cd_clash_of_clans_logo">Logo Clash of Clans</string>
-    <string name="cd_clash_royale_logo">Logo Clash Royale</string>
     <string name="cd_generic_app_icon">Icône %1$s</string>
+
+    <!-- Divulgation prealable (Service d'accessibilite) -->
+    <string name="disclosure_dialog_title">Utilisation du service d\'accessibilité</string>
+    <string name="disclosure_dialog_message">Short Blocker utilise le service d\'accessibilité Android uniquement pour détecter l\'ouverture d\'Instagram Reels, YouTube Shorts, des vidéos YouTube, TikTok ou d\'une application que vous avez choisi de bloquer, afin d\'effectuer un retour automatique.\n\nAucune donnée personnelle, message, mot de passe, texte saisi ni contenu d\'écran n\'est collecté, enregistré ou transmis. Tout fonctionne 100 % en local dans la mémoire de votre appareil.\n\nVous pouvez désactiver ce service à tout moment dans les paramètres Android.</string>
+    <string name="disclosure_dialog_decline">Refuser</string>
+    <string name="disclosure_dialog_accept">Accepter et continuer</string>
 
     <!-- Application picker dialog -->
     <string name="app_picker_title">Choisir des applications</string>
     <string name="app_picker_search_placeholder">Rechercher une application...</string>
+    <string name="app_picker_clear_search_cd">Effacer la recherche</string>
+    <string name="app_picker_filter_all">Toutes</string>
+    <string name="app_picker_filter_selected_format">Sélectionnées (%1$d)</string>
     <string name="app_picker_empty_search">Aucune application correspondante.</string>
+    <string name="app_picker_empty_selected">Aucune application sélectionnée pour le moment.</string>
     <string name="app_picker_empty_installed">Aucune application éligible détectée.</string>
     <string name="app_picker_loading">Chargement des applications...</string>
     <string name="app_picker_selected_count_format">%1$d sélectionnée(s)</string>
@@ -69,19 +72,11 @@
     <string name="tab_blocker">Bloqueur</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_focus">Focus</string>
-    <string name="stats_blocked_today_label">BLOQUÉS AUJOURD\'HUI</string>
-    <string name="stats_blocked_all_time_label">TOTAL BLOQUÉ</string>
-    <string name="stats_section_7_days">REELS &amp; SHORTS - 7 JOURS</string>
-    <string name="stats_peak_hour_label">Heure de pic</string>
-    <string name="stats_last_block_label">Dernier blocage</string>
     <string name="stats_section_by_app">PAR APPLICATION</string>
-    <string name="stats_app_count_format">%1$d auj. - %2$d total</string>
-    <string name="stats_reset_action">Réinitialiser les stats</string>
     <string name="stats_reset_dialog_title">Réinitialiser les stats ?</string>
     <string name="stats_reset_dialog_message">Tous les compteurs et l\'historique local seront remis à zéro.</string>
     <string name="stats_reset_confirm">Réinitialiser</string>
     <string name="stats_reset_cancel">Annuler</string>
-    <string name="focus_section_pomodoro">POMODORO</string>
     <string name="focus_pomodoro_start">Démarrer</string>
     <string name="focus_pomodoro_stop">Arrêter</string>
     <string name="focus_pomodoro_hint">Verrouille toutes les cibles sans notification.</string>
@@ -90,16 +85,10 @@
     <string name="focus_duration_25">25 min</string>
     <string name="focus_duration_60">60 min</string>
     <string name="focus_duration_90">90 min</string>
-    <string name="focus_section_routines">ROUTINES PAR APPLICATION</string>
-    <string name="focus_no_routines">Aucun créneau</string>
-    <string name="focus_add_routine_cd">Ajouter un créneau</string>
-    <string name="focus_remove_routine_cd">Supprimer le créneau</string>
+    <string name="focus_add_routine_cd">Ajouter une routine</string>
     <string name="focus_picker_start_title">Heure de début</string>
     <string name="focus_picker_end_title">Heure de fin</string>
-    <string name="focus_picker_next">Suivant</string>
-    <string name="focus_picker_add">Ajouter</string>
     <string name="focus_picker_cancel">Annuler</string>
-    <string name="focus_picker_same_time_error">L\'heure de fin doit être différente du début.</string>
 
     <!-- Day short labels & initials -->
     <string name="day_short_mon">Lun</string>
@@ -133,19 +122,22 @@
     <string name="duration_compact_seconds_format">%1$ds</string>
     <string name="duration_compact_minutes_format">%1$dm</string>
 
-    <!-- Ecran de customisation -->
-    <string name="custom_screen_title">Customisation</string>
+    <!-- Ecran de personnalisation -->
+    <string name="custom_screen_title">Personnalisation</string>
     <string name="custom_section_visibility">CIBLES ET VISIBILITÉ</string>
     <string name="custom_visibility_hide_note">Masquer une cible intégrée désactive aussi son blocage manuel.</string>
     <string name="custom_visibility_locked_note">Verrouillée par une règle Focus active</string>
-    <string name="custom_section_themes">THÈMES MINIMALISTES</string>
-    <string name="custom_theme_pure_light">Clair Pur</string>
-    <string name="custom_theme_oled_dark">Charbon</string>
-    <string name="custom_theme_e_ink_paper">Papier E-Ink</string>
-    <string name="custom_theme_minimal_slate">Ardoise Minimaliste</string>
+    <string name="custom_section_themes">THÈMES RAFFINÉS</string>
+    <string name="custom_theme_pure_light">Studio Clair</string>
+    <string name="custom_theme_oled_dark">Charbon OLED</string>
+    <string name="custom_theme_e_ink_paper">Papier Éditorial</string>
+    <string name="custom_theme_minimal_slate">Ardoise Nordique</string>
+    <string name="custom_theme_deep_forest">Forêt Sombre</string>
     <string name="custom_theme_selected_badge">Actif</string>
     <string name="custom_section_stats">GRAPHIQUES ET FILTRES STATS</string>
     <string name="custom_stats_hint">Choisissez les cibles affichées dans les graphiques et filtres Stats.</string>
+    <string name="custom_passive_tracking_title">Suivre temps et scrolls même quand le bloqueur est désactivé</string>
+    <string name="custom_passive_tracking_subtitle">Désactivé par défaut pour préserver la batterie lorsque les bloqueurs sont coupés.</string>
     <string name="custom_section_layout">AGENCEMENT ET ORDRE</string>
     <string name="custom_order_main_tabs">ONGLETS PRINCIPAUX</string>
     <string name="custom_order_blocker_sections">SECTIONS DU BLOQUEUR</string>

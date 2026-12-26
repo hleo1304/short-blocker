@@ -18,7 +18,7 @@
     <string name="settings_feedback_action">Send feedback</string>
     <string name="changelog_info_cd">View what\'s new</string>
     <string name="changelog_dialog_title">What\'s new</string>
-    <string name="changelog_current_notes">- Block any installed application in addition to Reels, Shorts, and TikTok\n- Optional YouTube long-form Videos blocking\n- Per-day quotas with custom limits for each day of the week\n- Quick Enable all / Disable all button with configurable exclusions\n- Discreet remaining-time mini-notifications before a quota runs out\n- New Customization screen: 4 minimalist themes (Light, Charcoal, E-Ink Paper, Minimal Slate), target visibility, Stats chart filters, custom ordering, and FR/EN language</string>
+    <string name="changelog_current_notes">- 5 refined themes with miniature UI previews (Pure Studio, Editorial Paper, OLED Charcoal, Nordic Slate, Deep Forest)\n- Overhauled Detailed insights screen with rolling 7-day 24h distribution and daily averages\n- Protection streak with 30-minute grace period for brief pauses (e.g. banking apps)\n- Optional passive tracking toggle (off by default for strict battery standby)\n- Prominent Accessibility disclosure dialog and UI/UX accessibility polish\n- Full FR/EN localization, custom app picker, YouTube long-form toggle, and per-day quotas</string>
     <string name="action_update">Update</string>
     <string name="update_available_format">Update available (v%1$s)</string>
     <string name="update_dialog_title">Update available</string>
@@ -31,14 +31,10 @@
     <string name="notification_channel_updates_description">Discreet notifications when a new version of Short Blocker is available.</string>
     <string name="notification_update_title">Update available</string>
     <string name="notification_update_body_format">Short Blocker v%1$s is available. Tap to open the app.</string>
-    <string name="restricted_help_toggle">Button greyed out? View help</string>
-    <string name="restricted_help_hide">Hide help</string>
-    <string name="restricted_help_steps">On Android 13+, sideloaded APKs are restricted by default:\n1. Tap Short Blocker once in Accessibility\n2. Open App info below\n3. Top-right menu (3 dots) &gt; Allow restricted settings\n4. Return here to enable the service</string>
-    <string name="action_open_app_details">Open app info</string>
-    <string name="section_short_videos">SHORT VIDEOS</string>
-    <string name="section_games">GAMES</string>
     <string name="section_special_targets">VIDEOS &amp; FEEDS</string>
     <string name="section_selected_apps">APPLICATIONS</string>
+    <string name="blocker_service_inactive_title">Accessibility service inactive</string>
+    <string name="blocker_service_inactive_subtitle">Enable it so blocking rules can run.</string>
     <string name="blocker_selected_apps_empty">No custom application added yet.</string>
     <string name="blocker_manage_apps_button">+ Add / Manage applications</string>
     <string name="label_insta_reels">Insta Reels</string>
@@ -49,18 +45,25 @@
     <string name="label_clash_of_clans">Clash of Clans</string>
     <string name="label_clash_royale">Clash Royale</string>
     <string name="cd_instagram_logo">Instagram logo</string>
-    <string name="cd_youtube_logo">YouTube logo</string>
+    <string name="cd_youtube_shorts_logo">YouTube Shorts logo</string>
     <string name="cd_youtube_videos_logo">YouTube Videos logo</string>
     <string name="cd_tiktok_logo">TikTok logo</string>
-    <string name="cd_brawl_stars_logo">Brawl Stars logo</string>
-    <string name="cd_clash_of_clans_logo">Clash of Clans logo</string>
-    <string name="cd_clash_royale_logo">Clash Royale logo</string>
     <string name="cd_generic_app_icon">%1$s icon</string>
+
+    <!-- Prominent disclosure dialog (Accessibility service) -->
+    <string name="disclosure_dialog_title">Accessibility service disclosure</string>
+    <string name="disclosure_dialog_message">Short Blocker uses Android\'s Accessibility service solely to detect when Instagram Reels, YouTube Shorts, YouTube Videos, TikTok, or an application you chose to block opens on screen, and to return automatically to the previous screen or Home.\n\nNo personal data, messages, passwords, typed text, or screen content are ever collected, saved, or transmitted. Everything runs 100% locally in memory on your device.\n\nYou can disable this service at any time in Android settings.</string>
+    <string name="disclosure_dialog_decline">Decline</string>
+    <string name="disclosure_dialog_accept">Accept and continue</string>
 
     <!-- Application picker dialog -->
     <string name="app_picker_title">Select applications</string>
     <string name="app_picker_search_placeholder">Search an application...</string>
+    <string name="app_picker_clear_search_cd">Clear search</string>
+    <string name="app_picker_filter_all">All</string>
+    <string name="app_picker_filter_selected_format">Selected (%1$d)</string>
     <string name="app_picker_empty_search">No matching application found.</string>
+    <string name="app_picker_empty_selected">No application selected yet.</string>
     <string name="app_picker_empty_installed">No eligible installed applications found.</string>
     <string name="app_picker_loading">Loading applications...</string>
     <string name="app_picker_selected_count_format">%1$d selected</string>
@@ -69,19 +72,11 @@
     <string name="tab_blocker">Blocker</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_focus">Focus</string>
-    <string name="stats_blocked_today_label">BLOCKED TODAY</string>
-    <string name="stats_blocked_all_time_label">TOTAL BLOCKED</string>
-    <string name="stats_section_7_days">REELS &amp; SHORTS - 7 DAYS</string>
-    <string name="stats_peak_hour_label">Peak hour</string>
-    <string name="stats_last_block_label">Last block</string>
     <string name="stats_section_by_app">BY APP</string>
-    <string name="stats_app_count_format">%1$d today - %2$d total</string>
-    <string name="stats_reset_action">Reset stats</string>
     <string name="stats_reset_dialog_title">Reset stats?</string>
     <string name="stats_reset_dialog_message">All counters and local history will be reset to zero.</string>
     <string name="stats_reset_confirm">Reset</string>
     <string name="stats_reset_cancel">Cancel</string>
-    <string name="focus_section_pomodoro">POMODORO</string>
     <string name="focus_pomodoro_start">Start</string>
     <string name="focus_pomodoro_stop">Stop</string>
     <string name="focus_pomodoro_hint">Locks all targets without notifications.</string>
@@ -90,16 +85,10 @@
     <string name="focus_duration_25">25 min</string>
     <string name="focus_duration_60">60 min</string>
     <string name="focus_duration_90">90 min</string>
-    <string name="focus_section_routines">ROUTINES BY APP</string>
-    <string name="focus_no_routines">No time slots</string>
-    <string name="focus_add_routine_cd">Add time slot</string>
-    <string name="focus_remove_routine_cd">Remove time slot</string>
+    <string name="focus_add_routine_cd">Add routine</string>
     <string name="focus_picker_start_title">Start time</string>
     <string name="focus_picker_end_title">End time</string>
-    <string name="focus_picker_next">Next</string>
-    <string name="focus_picker_add">Add</string>
     <string name="focus_picker_cancel">Cancel</string>
-    <string name="focus_picker_same_time_error">End time must be different from start time.</string>
 
     <!-- Day short labels & initials -->
     <string name="day_short_mon">Mon</string>
@@ -138,14 +127,17 @@
     <string name="custom_section_visibility">TARGETS &amp; VISIBILITY</string>
     <string name="custom_visibility_hide_note">Hiding a built-in target also disables its manual blocking.</string>
     <string name="custom_visibility_locked_note">Locked by active Focus rule</string>
-    <string name="custom_section_themes">MINIMALIST THEMES</string>
-    <string name="custom_theme_pure_light">Pure Light</string>
-    <string name="custom_theme_oled_dark">Charcoal</string>
-    <string name="custom_theme_e_ink_paper">E-Ink Paper</string>
-    <string name="custom_theme_minimal_slate">Minimal Slate</string>
+    <string name="custom_section_themes">REFINED THEMES</string>
+    <string name="custom_theme_pure_light">Pure Studio</string>
+    <string name="custom_theme_oled_dark">OLED Charcoal</string>
+    <string name="custom_theme_e_ink_paper">Editorial Paper</string>
+    <string name="custom_theme_minimal_slate">Nordic Slate</string>
+    <string name="custom_theme_deep_forest">Deep Forest</string>
     <string name="custom_theme_selected_badge">Active</string>
     <string name="custom_section_stats">STATS CHARTS &amp; FILTERS</string>
     <string name="custom_stats_hint">Choose which targets appear in Stats charts and filters.</string>
+    <string name="custom_passive_tracking_title">Track time and scrolls when blocker is off</string>
+    <string name="custom_passive_tracking_subtitle">Off by default to save battery when blockers are paused.</string>
     <string name="custom_section_layout">LAYOUT &amp; ORDERING</string>
     <string name="custom_order_main_tabs">MAIN TABS</string>
     <string name="custom_order_blocker_sections">BLOCKER SECTIONS</string>

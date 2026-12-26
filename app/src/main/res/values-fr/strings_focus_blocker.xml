@@ -9,6 +9,7 @@
 
     <string name="focus_routines_empty">Aucune routine configurée. Appuyez sur + pour en créer une.</string>
     <string name="focus_routine_default_name">Routine</string>
+    <string name="focus_targets_empty">Aucune cible active. Ajoutez une application dans l\'onglet Bloqueur ou réactivez une cible dans Personnalisation.</string>
 
     <string name="focus_routine_dialog_title_add">Nouvelle routine</string>
     <string name="focus_routine_dialog_title_edit">Modifier la routine</string>
@@ -38,6 +39,8 @@
     <string name="focus_apps_deselect_all">Tout désélectionner</string>
     <string name="focus_routine_save">Enregistrer</string>
     <string name="focus_routine_delete">Supprimer</string>
+    <string name="focus_routine_delete_confirm_title">Supprimer la routine ?</string>
+    <string name="focus_routine_delete_confirm_message">Supprimer définitivement \"%1$s\" ?</string>
     <string name="focus_routine_error_same_time">L\'heure de fin doit être différente de l\'heure de début.</string>
     <string name="focus_routine_error_no_days">Sélectionnez au moins un jour.</string>
     <string name="focus_routine_error_no_apps">Sélectionnez au moins une application.</string>
@@ -59,7 +62,6 @@
     <string name="focus_limit_per_day_badge">Par jour</string>
     <string name="focus_limit_today_off_per_day">Aucune limite aujourd\'hui (par jour)</string>
     <string name="focus_limit_apply_button">Appliquer</string>
-    <string name="focus_limit_summary_label">APERÇU DE LA SEMAINE</string>
 
     <!-- Quick bulk toggle on Blocker tab -->
     <string name="blocker_bulk_enable_all">Tout activer</string>
@@ -82,9 +84,9 @@
     <string name="blocker_toast_quota_exhausted_format">%1$s bloqué - Temps écoulé</string>
     <string name="blocker_toast_active_until_format">Bloqueur %1$s activé - fin dans %2$s</string>
     <string name="blocker_toast_active_format">Bloqueur %1$s activé</string>
-    <string name="blocker_toast_opening_quota_format">%1$s : %2$s restantes aujourd\'hui</string>
+    <string name="blocker_toast_opening_quota_format">%1$s : encore %2$s aujourd\'hui</string>
     <string name="blocker_toast_opening_routine_format">%1$s : blocage prévu à %2$02d:%3$02d (dans %4$s)</string>
     <string name="blocker_toast_prewarning_quota_format">%1$s : 1 min restante sur votre quota</string>
     <string name="blocker_toast_prewarning_routine_format">%1$s : blocage programmé dans 1 min</string>
-    <string name="blocker_toast_milestone_format">%1$s : %2$s restantes (%3$d%%)</string>
+    <string name="blocker_toast_milestone_format">%1$s : encore %2$s (%3$d%%)</string>
 </resources>

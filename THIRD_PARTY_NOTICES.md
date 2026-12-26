@@ -16,6 +16,7 @@ Short Blocker bundles **zero** third-party analytics, advertising, tracking, cra
 | **Jetpack Compose BOM** | `androidx.compose:compose-bom` | `2025.10.00` | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | **Jetpack Compose UI** | `androidx.compose.ui:ui`, `ui-graphics`, `ui-tooling-preview` | Managed by BOM | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | **Jetpack Compose Material 3** | `androidx.compose.material3:material3` | Managed by BOM | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| **AndroidX WorkManager KTX** | `androidx.work:work-runtime-ktx` | `2.10.0` | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 
 ## Build & Test Tooling (Not Bundled in Release APK / AAB)
 

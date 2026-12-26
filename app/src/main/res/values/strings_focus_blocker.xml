@@ -9,6 +9,7 @@
 
     <string name="focus_routines_empty">No routines configured. Tap + to create one.</string>
     <string name="focus_routine_default_name">Routine</string>
+    <string name="focus_targets_empty">No active target. Add an application in the Blocker tab or re-enable a target in Customization.</string>
 
     <string name="focus_routine_dialog_title_add">New routine</string>
     <string name="focus_routine_dialog_title_edit">Edit routine</string>
@@ -38,6 +39,8 @@
     <string name="focus_apps_deselect_all">Deselect all</string>
     <string name="focus_routine_save">Save</string>
     <string name="focus_routine_delete">Delete</string>
+    <string name="focus_routine_delete_confirm_title">Delete routine?</string>
+    <string name="focus_routine_delete_confirm_message">Remove \"%1$s\" permanently?</string>
     <string name="focus_routine_error_same_time">End time must be different from start time.</string>
     <string name="focus_routine_error_no_days">Select at least one day.</string>
     <string name="focus_routine_error_no_apps">Select at least one app.</string>
@@ -59,7 +62,6 @@
     <string name="focus_limit_per_day_badge">By day</string>
     <string name="focus_limit_today_off_per_day">No limit today (by day)</string>
     <string name="focus_limit_apply_button">Apply</string>
-    <string name="focus_limit_summary_label">WEEKLY OVERVIEW</string>
 
     <!-- Quick bulk toggle on Blocker tab -->
     <string name="blocker_bulk_enable_all">Enable all</string>

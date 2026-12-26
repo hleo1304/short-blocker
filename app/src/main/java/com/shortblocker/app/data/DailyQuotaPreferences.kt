@@ -42,8 +42,12 @@ class DailyQuotaPreferences internal constructor(
 
     /** Sets a uniform limit valid every day and drops any per-day configuration. */
     @Synchronized
-    fun setDailyLimitMinutes(target: BlockTarget, minutes: Int) {
-        setLimitSchedule(target, DailyLimitSchedule.uniform(minutes))
+    fun setDailyLimitMinutes(
+        target: BlockTarget,
+        minutes: Int,
+        today: LocalDate = LocalDate.now()
+    ) {
+        setLimitSchedule(target, DailyLimitSchedule.uniform(minutes), today)
     }
 
     @Synchronized
@@ -53,23 +57,61 @@ class DailyQuotaPreferences internal constructor(
     }
 
     @Synchronized
-    fun setLimitSchedule(target: BlockTarget, schedule: DailyLimitSchedule) {
+    fun setLimitSchedule(
+        target: BlockTarget,
+        schedule: DailyLimitSchedule,
+        today: LocalDate = LocalDate.now()
+    ) {
         migrateLegacyGamesIfNeeded()
+        val hadLimitBefore = readSchedule(target).hasAnyLimit
         val normalized = schedule.normalized()
         val perDay = normalized.perDayMinutes
         store.edit {
             if (perDay != null) {
                 remove(limitKey(target))
                 putString(weeklyLimitKey(target), DailyLimitSchedule.serializePerDay(perDay))
+                if (!hadLimitBefore) {
+                    putString(limitSinceKey(target), today.toString())
+                }
             } else {
                 remove(weeklyLimitKey(target))
                 if (normalized.uniformMinutes == 0) {
                     remove(limitKey(target))
+                    remove(limitSinceKey(target))
                 } else {
                     putInt(limitKey(target), normalized.uniformMinutes)
+                    if (!hadLimitBefore) {
+                        putString(limitSinceKey(target), today.toString())
+                    }
                 }
             }
         }
+    }
+
+    @Synchronized
+    fun getLimitConfiguredDate(target: BlockTarget): LocalDate? {
+        migrateLegacyGamesIfNeeded()
+        if (!readSchedule(target).hasAnyLimit) return null
+        return store.getString(limitSinceKey(target))
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+
+    @Synchronized
+    fun getAllLimitConfiguredDates(
+        targets: Collection<BlockTarget> = BlockTarget.builtInSpecialTargets
+    ): Map<BlockTarget, LocalDate> {
+        migrateLegacyGamesIfNeeded()
+        val effective = resolveEffectiveTargets(targets)
+        val result = LinkedHashMap<BlockTarget, LocalDate>()
+        for (target in effective) {
+            if (!readSchedule(target).hasAnyLimit) continue
+            val parsed = store.getString(limitSinceKey(target))
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            if (parsed != null) {
+                result[target] = parsed
+            }
+        }
+        return result
     }
 
     @Synchronized
@@ -294,11 +336,13 @@ class DailyQuotaPreferences internal constructor(
         private const val KEY_LEGACY_GAMES_MIGRATED_V1 = "legacy_games_migrated_v1"
         private const val KEY_USAGE_DATE = "usage_date"
         private const val PREFIX_DAILY_LIMIT = "daily_limit_"
-        private const val PREFIX_CONSUMED_SECONDS = "consumed_seconds_"
+        const val PREFIX_CONSUMED_SECONDS = "consumed_seconds_"
         private const val PREFIX_WEEKLY_LIMIT = "weekly_limit_"
+        private const val PREFIX_LIMIT_SINCE = "limit_since_"
 
         private fun limitKey(target: BlockTarget): String = "$PREFIX_DAILY_LIMIT${target.key}"
         private fun weeklyLimitKey(target: BlockTarget): String = "$PREFIX_WEEKLY_LIMIT${target.key}"
         private fun consumedKey(target: BlockTarget): String = "$PREFIX_CONSUMED_SECONDS${target.key}"
+        private fun limitSinceKey(target: BlockTarget): String = "$PREFIX_LIMIT_SINCE${target.key}"
     }
 }
